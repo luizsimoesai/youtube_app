@@ -107,3 +107,58 @@ def test_get_channel_video_ids_download_error_raises(mock_ydl_class):
 
     with pytest.raises(ChannelNotFoundError):
         get_channel_video_ids("https://www.youtube.com/@nome/videos")
+
+
+import yt_dlp
+
+from app.extractor import get_video_details
+
+
+@patch("app.extractor.yt_dlp.YoutubeDL")
+def test_get_video_details_success(mock_ydl_class):
+    mock_ydl_class.return_value = _make_fake_ydl(
+        {"title": "Título", "description": "Desc", "upload_date": "20240115"}
+    )
+    assert get_video_details("vid1") == {
+        "id": "vid1",
+        "title": "Título",
+        "description": "Desc",
+        "upload_date": "20240115",
+        "url": "https://www.youtube.com/watch?v=vid1",
+    }
+
+
+@patch("app.extractor.yt_dlp.YoutubeDL")
+def test_get_video_details_missing_upload_date_returns_none(mock_ydl_class):
+    mock_ydl_class.return_value = _make_fake_ydl({"title": "Título"})
+    assert get_video_details("vid1") is None
+
+
+@patch("app.extractor.time.sleep", return_value=None)
+@patch("app.extractor.yt_dlp.YoutubeDL")
+def test_get_video_details_retries_then_succeeds(mock_ydl_class, mock_sleep):
+    fake_ydl = MagicMock()
+    fake_ydl.__enter__.return_value = fake_ydl
+    fake_ydl.__exit__.return_value = False
+    fake_ydl.extract_info.side_effect = [
+        yt_dlp.utils.DownloadError("rate limited"),
+        {"title": "Título", "description": "Desc", "upload_date": "20240115"},
+    ]
+    mock_ydl_class.return_value = fake_ydl
+
+    details = get_video_details("vid1")
+    assert details["title"] == "Título"
+    assert mock_sleep.call_count == 1
+
+
+@patch("app.extractor.time.sleep", return_value=None)
+@patch("app.extractor.yt_dlp.YoutubeDL")
+def test_get_video_details_all_attempts_fail_returns_none(mock_ydl_class, mock_sleep):
+    fake_ydl = MagicMock()
+    fake_ydl.__enter__.return_value = fake_ydl
+    fake_ydl.__exit__.return_value = False
+    fake_ydl.extract_info.side_effect = yt_dlp.utils.DownloadError("rate limited")
+    mock_ydl_class.return_value = fake_ydl
+
+    assert get_video_details("vid1") is None
+    assert mock_sleep.call_count == 1
