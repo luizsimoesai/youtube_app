@@ -37,6 +37,16 @@ def test_normalize_blank_raises_value_error():
         normalize_channel_url("   ")
 
 
+def test_normalize_rejects_non_youtube_host_ip():
+    with pytest.raises(ValueError):
+        normalize_channel_url("https://169.254.169.254/videos")
+
+
+def test_normalize_rejects_non_youtube_host_lookalike_domain():
+    with pytest.raises(ValueError):
+        normalize_channel_url("https://evil.example.com/@x/videos")
+
+
 from unittest.mock import MagicMock, patch
 
 from app.extractor import ChannelNotFoundError, get_channel_video_ids

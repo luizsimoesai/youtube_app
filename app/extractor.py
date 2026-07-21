@@ -1,6 +1,7 @@
 import time
 from datetime import datetime
 from typing import Callable, Optional
+from urllib.parse import urlparse
 
 import yt_dlp
 
@@ -14,6 +15,14 @@ YOUTUBE_TAB_SUFFIXES = (
     "/featured",
 )
 
+ALLOWED_YOUTUBE_HOSTS = {
+    "youtube.com",
+    "www.youtube.com",
+    "m.youtube.com",
+    "youtu.be",
+    "www.youtu.be",
+}
+
 
 def normalize_channel_url(raw: str) -> str:
     raw = raw.strip()
@@ -22,6 +31,10 @@ def normalize_channel_url(raw: str) -> str:
 
     if raw.startswith("http://") or raw.startswith("https://"):
         url = raw.rstrip("/")
+        parsed = urlparse(url)
+        hostname = (parsed.hostname or "").lower()
+        if hostname not in ALLOWED_YOUTUBE_HOSTS:
+            raise ValueError("Canal deve ser uma URL do YouTube.")
         for suffix in YOUTUBE_TAB_SUFFIXES:
             if url.endswith(suffix):
                 url = url[: -len(suffix)]
