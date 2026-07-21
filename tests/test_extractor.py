@@ -172,7 +172,7 @@ from app.extractor import extract_channel
 def test_extract_channel_filters_by_range_and_stops_at_first_older_video(
     mock_get_ids, mock_get_details
 ):
-    mock_get_ids.return_value = ["new", "mid", "old"]
+    mock_get_ids.return_value = ["new", "mid", "old", "ancient"]
 
     details_by_id = {
         "new": {
@@ -196,6 +196,13 @@ def test_extract_channel_filters_by_range_and_stops_at_first_older_video(
             "upload_date": "20240101",
             "url": "u3",
         },
+        "ancient": {
+            "id": "ancient",
+            "title": "Antigo",
+            "description": "",
+            "upload_date": "20231201",
+            "url": "u4",
+        },
     }
     mock_get_details.side_effect = lambda video_id: details_by_id[video_id]
 
@@ -209,7 +216,7 @@ def test_extract_channel_filters_by_range_and_stops_at_first_older_video(
 
     assert [r["id"] for r in results] == ["new", "mid"]
     assert mock_get_details.call_count == 3
-    assert progress_calls == [(1, 3), (2, 3), (3, 3)]
+    assert progress_calls == [(1, 4), (2, 4), (3, 4)]
 
 
 @patch("app.extractor.get_video_details")
