@@ -1,3 +1,4 @@
+import threading
 import time
 
 from fastapi.testclient import TestClient
@@ -140,6 +141,47 @@ def test_export_invalid_format_returns_422():
     with TestClient(app) as client:
         response = client.get("/api/export/done-job-2?format=xml")
         assert response.status_code == 422
+
+
+def test_jobs_are_serialized_single_worker():
+    started_event = threading.Event()
+    release_event = threading.Event()
+
+    def blocking_extract(channel_url, start_date, end_date, on_progress):
+        started_event.set()
+        release_event.wait(timeout=5.0)
+        return []
+
+    def fast_extract(channel_url, start_date, end_date, on_progress):
+        return []
+
+    job_store._extract_fn = blocking_extract
+    with TestClient(app) as client:
+        response1 = client.post(
+            "/api/extract",
+            json={"channel": "@canal1", "start_date": None, "end_date": None},
+        )
+        job1_id = response1.json()["job_id"]
+
+        assert started_event.wait(timeout=5.0), "job 1 nunca iniciou a tempo"
+
+        job_store._extract_fn = fast_extract
+        response2 = client.post(
+            "/api/extract",
+            json={"channel": "@canal2", "start_date": None, "end_date": None},
+        )
+        job2_id = response2.json()["job_id"]
+
+        # Job 1 is mid-flight (blocked) and job 2 must still be queued, not running.
+        status1 = client.get(f"/api/status/{job1_id}").json()
+        status2 = client.get(f"/api/status/{job2_id}").json()
+        assert status1["status"] == "running"
+        assert status2["status"] == "pending"
+
+        release_event.set()
+
+        _wait_for_status(client, job1_id, "done")
+        _wait_for_status(client, job2_id, "done")
 
 
 def test_index_page_served():
