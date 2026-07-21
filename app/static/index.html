@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>YouTube Channel Scraper</title>
+    <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+    <main class="container">
+        <h1>YouTube Channel Scraper</h1>
+        <p class="subtitle">Extraia títulos, descrições e datas de vídeos de um canal, sem usar a API oficial.</p>
+
+        <form id="extract-form">
+            <label for="channel">Canal (URL, @handle ou nome)</label>
+            <input type="text" id="channel" name="channel" placeholder="@nomedocanal" required />
+
+            <fieldset>
+                <legend>Período</legend>
+                <div class="presets" id="presets">
+                    <button type="button" data-preset="7">Última semana</button>
+                    <button type="button" data-preset="30">Último mês</button>
+                    <button type="button" data-preset="90">Últimos 3 meses</button>
+                    <button type="button" data-preset="180">Últimos 6 meses</button>
+                    <button type="button" data-preset="year">Este ano</button>
+                    <button type="button" data-preset="all" class="active">Todo o período</button>
+                    <button type="button" data-preset="custom">Personalizado</button>
+                </div>
+
+                <div class="custom-dates" id="custom-dates" hidden>
+                    <label for="start-date">Início</label>
+                    <input type="date" id="start-date" name="start-date" />
+                    <label for="end-date">Fim</label>
+                    <input type="date" id="end-date" name="end-date" />
+                </div>
+            </fieldset>
+
+            <button type="submit" id="submit-button">Buscar vídeos</button>
+        </form>
+
+        <section id="error-banner" class="error-banner" hidden></section>
+
+        <section id="progress-section" hidden>
+            <p id="progress-text">Processando...</p>
+            <progress id="progress-bar" value="0" max="1"></progress>
+        </section>
+
+        <section id="results-section" hidden>
+            <div class="export-buttons">
+                <a id="export-json" href="#" download>Exportar JSON</a>
+                <a id="export-csv" href="#" download>Exportar CSV</a>
+            </div>
+            <p id="empty-message" hidden>Nenhum vídeo encontrado nesse período.</p>
+            <table id="results-table">
+                <thead>
+                    <tr>
+                        <th>Título</th>
+                        <th>Data</th>
+                        <th>Descrição</th>
+                        <th>Link</th>
+                    </tr>
+                </thead>
+                <tbody id="results-body"></tbody>
+            </table>
+        </section>
+    </main>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
