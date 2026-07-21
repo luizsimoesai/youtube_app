@@ -1,5 +1,6 @@
 import time
-from typing import Optional
+from datetime import datetime
+from typing import Callable, Optional
 
 import yt_dlp
 
@@ -103,3 +104,45 @@ def get_video_details(
             if attempt < attempts - 1:
                 time.sleep(backoff_seconds)
     return None
+
+
+def _parse_date_boundary(date_str: Optional[str]) -> Optional[datetime]:
+    if not date_str:
+        return None
+    return datetime.strptime(date_str, "%Y-%m-%d")
+
+
+def extract_channel(
+    channel_url: str,
+    start_date: Optional[str],
+    end_date: Optional[str],
+    on_progress: Optional[Callable[[int, int], None]] = None,
+) -> list[dict]:
+    start_dt = _parse_date_boundary(start_date)
+    end_dt = _parse_date_boundary(end_date)
+
+    video_ids = get_channel_video_ids(channel_url)
+    total = len(video_ids)
+    results: list[dict] = []
+
+    for index, video_id in enumerate(video_ids, start=1):
+        details = get_video_details(video_id)
+        if on_progress:
+            on_progress(index, total)
+
+        if not details:
+            continue
+
+        video_dt = datetime.strptime(details["upload_date"], "%Y%m%d")
+
+        if start_dt and video_dt < start_dt:
+            # A listagem do canal é cronológica decrescente: a partir daqui
+            # todos os vídeos restantes são ainda mais antigos.
+            break
+
+        if end_dt and video_dt > end_dt:
+            continue
+
+        results.append(details)
+
+    return results

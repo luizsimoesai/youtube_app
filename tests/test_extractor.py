@@ -162,3 +162,87 @@ def test_get_video_details_all_attempts_fail_returns_none(mock_ydl_class, mock_s
 
     assert get_video_details("vid1") is None
     assert mock_sleep.call_count == 1
+
+
+from app.extractor import extract_channel
+
+
+@patch("app.extractor.get_video_details")
+@patch("app.extractor.get_channel_video_ids")
+def test_extract_channel_filters_by_range_and_stops_at_first_older_video(
+    mock_get_ids, mock_get_details
+):
+    mock_get_ids.return_value = ["new", "mid", "old"]
+
+    details_by_id = {
+        "new": {
+            "id": "new",
+            "title": "Novo",
+            "description": "",
+            "upload_date": "20240301",
+            "url": "u1",
+        },
+        "mid": {
+            "id": "mid",
+            "title": "Meio",
+            "description": "",
+            "upload_date": "20240201",
+            "url": "u2",
+        },
+        "old": {
+            "id": "old",
+            "title": "Velho",
+            "description": "",
+            "upload_date": "20240101",
+            "url": "u3",
+        },
+    }
+    mock_get_details.side_effect = lambda video_id: details_by_id[video_id]
+
+    progress_calls = []
+    results = extract_channel(
+        "https://www.youtube.com/@nome/videos",
+        start_date="2024-02-01",
+        end_date="2024-03-31",
+        on_progress=lambda processed, total: progress_calls.append((processed, total)),
+    )
+
+    assert [r["id"] for r in results] == ["new", "mid"]
+    assert mock_get_details.call_count == 3
+    assert progress_calls == [(1, 3), (2, 3), (3, 3)]
+
+
+@patch("app.extractor.get_video_details")
+@patch("app.extractor.get_channel_video_ids")
+def test_extract_channel_no_date_bounds_returns_everything_with_details(
+    mock_get_ids, mock_get_details
+):
+    mock_get_ids.return_value = ["a", "b"]
+    mock_get_details.side_effect = lambda video_id: {
+        "id": video_id,
+        "title": video_id,
+        "description": "",
+        "upload_date": "20240101",
+        "url": video_id,
+    }
+
+    results = extract_channel("https://www.youtube.com/@nome/videos", None, None)
+    assert [r["id"] for r in results] == ["a", "b"]
+
+
+@patch("app.extractor.get_video_details")
+@patch("app.extractor.get_channel_video_ids")
+def test_extract_channel_skips_videos_where_details_are_none(
+    mock_get_ids, mock_get_details
+):
+    mock_get_ids.return_value = ["a", "b"]
+    mock_get_details.side_effect = [None, {
+        "id": "b",
+        "title": "B",
+        "description": "",
+        "upload_date": "20240101",
+        "url": "b",
+    }]
+
+    results = extract_channel("https://www.youtube.com/@nome/videos", None, None)
+    assert [r["id"] for r in results] == ["b"]
