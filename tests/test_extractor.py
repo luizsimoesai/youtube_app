@@ -91,3 +91,19 @@ def test_get_channel_video_ids_none_info_raises(mock_ydl_class):
     mock_ydl_class.return_value = _make_fake_ydl(None)
     with pytest.raises(ChannelNotFoundError):
         get_channel_video_ids("https://www.youtube.com/@nome/videos")
+
+
+@patch("app.extractor.yt_dlp.YoutubeDL")
+def test_get_channel_video_ids_download_error_raises(mock_ydl_class):
+    import yt_dlp
+
+    fake_ydl = MagicMock()
+    fake_ydl.__enter__.return_value = fake_ydl
+    fake_ydl.__exit__.return_value = False
+    fake_ydl.extract_info.side_effect = yt_dlp.utils.DownloadError(
+        "canal inexistente"
+    )
+    mock_ydl_class.return_value = fake_ydl
+
+    with pytest.raises(ChannelNotFoundError):
+        get_channel_video_ids("https://www.youtube.com/@nome/videos")
