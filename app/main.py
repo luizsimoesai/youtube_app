@@ -2,7 +2,9 @@ import asyncio
 import csv
 import io
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
+from typing import Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -14,6 +16,13 @@ from app.models import ExtractRequest, ExtractResponse, JobStatusResponse, Video
 
 STATIC_DIR = Path(__file__).parent / "static"
 CSV_FIELDNAMES = ["id", "title", "description", "upload_date", "url"]
+CSV_FORMULA_TRIGGER_CHARS = ("=", "+", "-", "@")
+
+
+def _sanitize_csv_field(value: str) -> str:
+    if isinstance(value, str) and value.startswith(CSV_FORMULA_TRIGGER_CHARS):
+        return f"'{value}"
+    return value
 
 
 @asynccontextmanager
@@ -42,12 +51,26 @@ async def index() -> FileResponse:
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
+def _validate_date_format(value: Optional[str]) -> None:
+    if value is None:
+        return
+    try:
+        datetime.strptime(value, "%Y-%m-%d")
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422, detail="Data inválida. Use o formato YYYY-MM-DD."
+        ) from exc
+
+
 @app.post("/api/extract", response_model=ExtractResponse)
 async def extract(request: ExtractRequest) -> ExtractResponse:
     try:
         channel_url = normalize_channel_url(request.channel)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    _validate_date_format(request.start_date)
+    _validate_date_format(request.end_date)
 
     job_id = job_store.create_job(channel_url, request.start_date, request.end_date)
     return ExtractResponse(job_id=job_id)
@@ -92,7 +115,14 @@ async def export(job_id: str, format: str = "json"):
         buffer = io.StringIO()
         writer = csv.DictWriter(buffer, fieldnames=CSV_FIELDNAMES)
         writer.writeheader()
-        writer.writerows(job.results)
+        for row in job.results:
+            sanitized_row = dict(row)
+            for field_name in ("title", "description"):
+                if field_name in sanitized_row:
+                    sanitized_row[field_name] = _sanitize_csv_field(
+                        sanitized_row[field_name]
+                    )
+            writer.writerow(sanitized_row)
         return Response(
             content=buffer.getvalue(),
             media_type="text/csv",

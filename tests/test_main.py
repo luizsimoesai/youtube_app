@@ -129,6 +129,69 @@ def test_export_json_and_csv():
         assert "attachment" in csv_response.headers["content-disposition"]
 
 
+def test_export_csv_neutralizes_formula_injection_but_json_stays_raw():
+    malicious_title = "=cmd|' /C calc'!A1"
+    job_store._jobs["formula-job"] = JobRecord(
+        job_id="formula-job",
+        channel_url="https://www.youtube.com/@nome/videos",
+        start_date=None,
+        end_date=None,
+        status="done",
+        results=[
+            {
+                "id": "abc123",
+                "title": malicious_title,
+                "description": "Desc",
+                "upload_date": "20240115",
+                "url": "https://www.youtube.com/watch?v=abc123",
+            }
+        ],
+    )
+    with TestClient(app) as client:
+        csv_response = client.get("/api/export/formula-job?format=csv")
+        assert csv_response.status_code == 200
+        assert f"'{malicious_title}" in csv_response.text
+        assert malicious_title not in csv_response.text.replace(
+            f"'{malicious_title}", ""
+        )
+
+        json_response = client.get("/api/export/formula-job?format=json")
+        assert json_response.status_code == 200
+        assert json_response.json()[0]["title"] == malicious_title
+
+
+def test_extract_malformed_start_date_returns_422():
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/extract",
+            json={"channel": "@algumcanal", "start_date": "garbage", "end_date": None},
+        )
+        assert response.status_code == 422
+
+
+def test_extract_malformed_end_date_returns_422():
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/extract",
+            json={"channel": "@algumcanal", "start_date": None, "end_date": "31-12-2024"},
+        )
+        assert response.status_code == 422
+
+
+def test_extract_valid_dates_accepted():
+    job_store._extract_fn = fake_extract_success
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/extract",
+            json={
+                "channel": "@algumcanal",
+                "start_date": "2024-01-01",
+                "end_date": "2024-12-31",
+            },
+        )
+        assert response.status_code == 200
+
+
 def test_export_invalid_format_returns_422():
     job_store._jobs["done-job-2"] = JobRecord(
         job_id="done-job-2",
