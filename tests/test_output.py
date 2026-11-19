@@ -1,0 +1,83 @@
+import json
+from datetime import date
+
+from app.output import get_outputs_root, slugify, write_output_folder
+
+TODAY = date(2026, 11, 19)
+
+
+def video(vid="abc123", title="Olá Mundo", upload_date="20260102", **kw):
+    v = {"id": vid, "title": title, "description": "desc", "upload_date": upload_date,
+         "url": f"https://youtu.be/{vid}", "transcript": "texto da transcrição",
+         "transcript_language": "pt", "transcript_status": "ok"}
+    v.update(kw)
+    return v
+
+
+def test_slugify_strips_accents_and_symbols():
+    assert slugify("Olá, Mundo! Ção") == "ola-mundo-cao"
+
+
+def test_slugify_blocks_path_traversal():
+    s = slugify("../../etc/passwd")
+    assert "/" not in s and "." not in s and s
+
+
+def test_slugify_empty_and_emoji_only_fallback():
+    assert slugify("") == "sem-titulo"
+    assert slugify("🎉🎉") == "sem-titulo"
+
+
+def test_slugify_truncates():
+    s = slugify("a" * 200, max_len=60)
+    assert len(s) <= 60
+    assert not slugify("abc " * 30, max_len=10).endswith("-")
+
+
+def test_write_output_folder_creates_expected_files(tmp_path):
+    vids = [video("a1", "Primeiro"), video("b2", "Segundo", transcript_status="unavailable", transcript="")]
+    folder = write_output_folder(tmp_path, "Meu Canal", vids, TODAY)
+    assert folder.name == "meu-canal_2026-11-19"
+    names = sorted(p.name for p in folder.iterdir())
+    assert "index.md" in names and "videos.json" in names and "videos.csv" in names
+    md = [n for n in names if n.endswith(".md") and n != "index.md"]
+    assert sorted(md) == ["2026-01-02_primeiro_a1.md", "2026-01-02_segundo_b2.md"]
+    index = (folder / "index.md").read_text(encoding="utf-8")
+    for n in md:
+        assert n in index
+    assert json.loads((folder / "videos.json").read_text(encoding="utf-8"))[0]["id"] == "a1"
+    assert "sem transcrição disponível" in (folder / "2026-01-02_segundo_b2.md").read_text(encoding="utf-8")
+    assert "texto da transcrição" in (folder / "2026-01-02_primeiro_a1.md").read_text(encoding="utf-8")
+
+
+def test_write_output_folder_collision_adds_suffix(tmp_path):
+    f1 = write_output_folder(tmp_path, "X", [video()], TODAY)
+    f2 = write_output_folder(tmp_path, "X", [video()], TODAY)
+    f3 = write_output_folder(tmp_path, "X", [video()], TODAY)
+    assert [f.name for f in (f1, f2, f3)] == ["x_2026-11-19", "x_2026-11-19-2", "x_2026-11-19-3"]
+
+
+def test_write_output_folder_same_title_two_videos_distinct_files(tmp_path):
+    folder = write_output_folder(tmp_path, "X", [video("id1"), video("id2")], TODAY)
+    assert len([p for p in folder.glob("*.md") if p.name != "index.md"]) == 2
+
+
+def test_write_output_folder_never_writes_outside_root(tmp_path):
+    root = tmp_path / "root"
+    root.mkdir()
+    hostile = "../../evil/../x"
+    vids = [video("../../pwn", hostile, upload_date="../../2026")]
+    folder = write_output_folder(root, hostile, vids, TODAY)
+    base = folder.resolve()
+    assert base.parent == root.resolve()
+    for p in folder.rglob("*"):
+        assert p.resolve().is_relative_to(base)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["root"]
+    assert [p.name for p in root.iterdir()] == [folder.name]
+
+
+def test_get_outputs_root_respects_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("OUTPUTS_DIR", str(tmp_path / "o"))
+    assert get_outputs_root() == tmp_path / "o"
+    monkeypatch.delenv("OUTPUTS_DIR")
+    assert get_outputs_root().name == "outputs"
