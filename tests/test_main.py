@@ -3,22 +3,25 @@ import time
 
 from fastapi.testclient import TestClient
 
-from app.extractor import ChannelNotFoundError
+from app.extractor import ChannelNotFoundError, ExtractionResult
 from app.jobs import JobRecord, job_store
 from app.main import app
 
 
-def fake_extract_success(channel_url, start_date, end_date, on_progress):
+def fake_extract_success(url, kind, start_date, end_date, include_transcript, on_progress):
     on_progress(1, 1)
-    return [
-        {
-            "id": "abc123",
-            "title": "Video 1",
-            "description": "Descrição de teste",
-            "upload_date": "20240115",
-            "url": "https://www.youtube.com/watch?v=abc123",
-        }
-    ]
+    return ExtractionResult(
+        "Canal",
+        [
+            {
+                "id": "abc123",
+                "title": "Video 1",
+                "description": "Descrição de teste",
+                "upload_date": "20240115",
+                "url": "https://www.youtube.com/watch?v=abc123",
+            }
+        ],
+    )
 
 
 def _wait_for_status(client, job_id, target_status, timeout=5.0):
@@ -58,7 +61,7 @@ def test_extract_invalid_channel_returns_422():
 
 
 def test_extract_channel_not_found_surfaces_as_error_status():
-    def failing_extract(channel_url, start_date, end_date, on_progress):
+    def failing_extract(url, kind, start_date, end_date, include_transcript, on_progress):
         raise ChannelNotFoundError(
             "Canal não encontrado. Verifique o nome/handle e tente novamente."
         )
@@ -210,13 +213,13 @@ def test_jobs_are_serialized_single_worker():
     started_event = threading.Event()
     release_event = threading.Event()
 
-    def blocking_extract(channel_url, start_date, end_date, on_progress):
+    def blocking_extract(url, kind, start_date, end_date, include_transcript, on_progress):
         started_event.set()
         release_event.wait(timeout=5.0)
-        return []
+        return ExtractionResult('', [])
 
-    def fast_extract(channel_url, start_date, end_date, on_progress):
-        return []
+    def fast_extract(url, kind, start_date, end_date, include_transcript, on_progress):
+        return ExtractionResult('', [])
 
     job_store._extract_fn = blocking_extract
     with TestClient(app) as client:

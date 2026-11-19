@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app.extractor import normalize_channel_url
+from app.extractor import classify_source
 from app.jobs import job_store
 from app.models import ExtractRequest, ExtractResponse, JobStatusResponse, VideoItem
 
@@ -65,14 +65,16 @@ def _validate_date_format(value: Optional[str]) -> None:
 @app.post("/api/extract", response_model=ExtractResponse)
 async def extract(request: ExtractRequest) -> ExtractResponse:
     try:
-        channel_url = normalize_channel_url(request.channel)
+        kind, channel_url = classify_source(request.channel)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     _validate_date_format(request.start_date)
     _validate_date_format(request.end_date)
 
-    job_id = job_store.create_job(channel_url, request.start_date, request.end_date)
+    job_id = job_store.create_job(
+        channel_url, kind, request.start_date, request.end_date
+    )
     return ExtractResponse(job_id=job_id)
 
 

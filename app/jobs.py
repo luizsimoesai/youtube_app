@@ -4,7 +4,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
-from app.extractor import ChannelNotFoundError, extract_channel
+from app.extractor import ChannelNotFoundError, extract_source
 
 JOB_TTL_SECONDS = 60 * 60
 SWEEP_INTERVAL_SECONDS = 5 * 60
@@ -16,6 +16,9 @@ class JobRecord:
     channel_url: str
     start_date: Optional[str]
     end_date: Optional[str]
+    kind: str = "channel"
+    include_transcript: bool = False
+    source_title: str = ""
     status: str = "pending"
     processed: int = 0
     total: int = 0
@@ -25,13 +28,18 @@ class JobRecord:
 
 
 class JobStore:
-    def __init__(self, extract_fn: Callable = extract_channel):
+    def __init__(self, extract_fn: Callable = extract_source):
         self._jobs: dict[str, JobRecord] = {}
         self._queue: "asyncio.Queue[str]" = asyncio.Queue()
         self._extract_fn = extract_fn
 
     def create_job(
-        self, channel_url: str, start_date: Optional[str], end_date: Optional[str]
+        self,
+        channel_url: str,
+        kind: str,
+        start_date: Optional[str],
+        end_date: Optional[str],
+        include_transcript: bool = False,
     ) -> str:
         job_id = uuid.uuid4().hex
         self._jobs[job_id] = JobRecord(
@@ -39,6 +47,8 @@ class JobStore:
             channel_url=channel_url,
             start_date=start_date,
             end_date=end_date,
+            kind=kind,
+            include_transcript=include_transcript,
         )
         self._queue.put_nowait(job_id)
         return job_id
@@ -64,9 +74,17 @@ class JobStore:
             job.total = total
 
         try:
-            job.results = await asyncio.to_thread(
-                self._extract_fn, job.channel_url, job.start_date, job.end_date, on_progress
+            result = await asyncio.to_thread(
+                self._extract_fn,
+                job.channel_url,
+                job.kind,
+                job.start_date,
+                job.end_date,
+                job.include_transcript,
+                on_progress,
             )
+            job.results = result.videos
+            job.source_title = result.source_title
             job.status = "done"
         except ChannelNotFoundError as exc:
             job.status = "error"

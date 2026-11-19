@@ -174,95 +174,134 @@ def test_get_video_details_all_attempts_fail_returns_none(mock_ydl_class, mock_s
     assert mock_sleep.call_count == 1
 
 
-from app.extractor import extract_channel
+from app.extractor import ExtractionResult, extract_source
+
+CHANNEL = "https://www.youtube.com/@nome/videos"
+
+
+def _detail(video_id, upload_date="20240101"):
+    return {
+        "id": video_id,
+        "title": video_id,
+        "description": "",
+        "upload_date": upload_date,
+        "url": video_id,
+    }
 
 
 @patch("app.extractor.get_video_details")
-@patch("app.extractor.get_channel_video_ids")
+@patch("app.extractor.list_source_videos")
 def test_extract_channel_filters_by_range_and_stops_at_first_older_video(
-    mock_get_ids, mock_get_details
+    mock_list, mock_get_details
 ):
-    mock_get_ids.return_value = ["new", "mid", "old", "ancient"]
-
+    mock_list.return_value = ("Canal", ["new", "mid", "old", "ancient"])
     details_by_id = {
-        "new": {
-            "id": "new",
-            "title": "Novo",
-            "description": "",
-            "upload_date": "20240301",
-            "url": "u1",
-        },
-        "mid": {
-            "id": "mid",
-            "title": "Meio",
-            "description": "",
-            "upload_date": "20240201",
-            "url": "u2",
-        },
-        "old": {
-            "id": "old",
-            "title": "Velho",
-            "description": "",
-            "upload_date": "20240101",
-            "url": "u3",
-        },
-        "ancient": {
-            "id": "ancient",
-            "title": "Antigo",
-            "description": "",
-            "upload_date": "20231201",
-            "url": "u4",
-        },
+        "new": _detail("new", "20240301"),
+        "mid": _detail("mid", "20240201"),
+        "old": _detail("old", "20240101"),
+        "ancient": _detail("ancient", "20231201"),
     }
-    mock_get_details.side_effect = lambda video_id: details_by_id[video_id]
+    mock_get_details.side_effect = lambda video_id, **kw: details_by_id[video_id]
 
     progress_calls = []
-    results = extract_channel(
-        "https://www.youtube.com/@nome/videos",
-        start_date="2024-02-01",
-        end_date="2024-03-31",
+    result = extract_source(
+        CHANNEL,
+        "channel",
+        "2024-02-01",
+        "2024-03-31",
+        False,
         on_progress=lambda processed, total: progress_calls.append((processed, total)),
     )
 
-    assert [r["id"] for r in results] == ["new", "mid"]
+    assert isinstance(result, ExtractionResult)
+    assert [r["id"] for r in result.videos] == ["new", "mid"]
     assert mock_get_details.call_count == 3
     assert progress_calls == [(1, 4), (2, 4), (3, 4)]
 
 
 @patch("app.extractor.get_video_details")
-@patch("app.extractor.get_channel_video_ids")
+@patch("app.extractor.list_source_videos")
 def test_extract_channel_no_date_bounds_returns_everything_with_details(
-    mock_get_ids, mock_get_details
+    mock_list, mock_get_details
 ):
-    mock_get_ids.return_value = ["a", "b"]
-    mock_get_details.side_effect = lambda video_id: {
-        "id": video_id,
-        "title": video_id,
-        "description": "",
-        "upload_date": "20240101",
-        "url": video_id,
-    }
+    mock_list.return_value = ("Canal", ["a", "b"])
+    mock_get_details.side_effect = lambda video_id, **kw: _detail(video_id)
 
-    results = extract_channel("https://www.youtube.com/@nome/videos", None, None)
-    assert [r["id"] for r in results] == ["a", "b"]
+    result = extract_source(CHANNEL, "channel", None, None, False)
+    assert [r["id"] for r in result.videos] == ["a", "b"]
 
 
 @patch("app.extractor.get_video_details")
-@patch("app.extractor.get_channel_video_ids")
+@patch("app.extractor.list_source_videos")
 def test_extract_channel_skips_videos_where_details_are_none(
-    mock_get_ids, mock_get_details
+    mock_list, mock_get_details
 ):
-    mock_get_ids.return_value = ["a", "b"]
-    mock_get_details.side_effect = [None, {
-        "id": "b",
-        "title": "B",
-        "description": "",
-        "upload_date": "20240101",
-        "url": "b",
-    }]
+    mock_list.return_value = ("Canal", ["a", "b"])
+    mock_get_details.side_effect = [None, _detail("b")]
 
-    results = extract_channel("https://www.youtube.com/@nome/videos", None, None)
-    assert [r["id"] for r in results] == ["b"]
+    result = extract_source(CHANNEL, "channel", None, None, False)
+    assert [r["id"] for r in result.videos] == ["b"]
+
+
+@patch("app.extractor.get_video_details")
+@patch("app.extractor.list_source_videos")
+def test_extract_source_playlist_does_not_break_on_older_video(
+    mock_list, mock_get_details
+):
+    mock_list.return_value = ("Lista", ["a", "b", "c"])
+    details_by_id = {
+        "a": _detail("a", "20240301"),
+        "b": _detail("b", "20230101"),
+        "c": _detail("c", "20240201"),
+    }
+    mock_get_details.side_effect = lambda video_id, **kw: details_by_id[video_id]
+
+    result = extract_source(
+        "https://www.youtube.com/playlist?list=PL1",
+        "playlist",
+        "2024-01-01",
+        None,
+        False,
+    )
+    assert [r["id"] for r in result.videos] == ["a", "c"]
+    assert mock_get_details.call_count == 3
+
+
+@patch("app.extractor.get_video_details")
+@patch("app.extractor.list_source_videos")
+def test_extract_source_video_ignores_date_range(mock_list, mock_get_details):
+    mock_list.return_value = ("Vídeo", ["v"])
+    mock_get_details.return_value = _detail("v", "20200101")
+
+    result = extract_source(
+        "https://www.youtube.com/watch?v=v",
+        "video",
+        "2024-01-01",
+        "2024-12-31",
+        False,
+    )
+    assert [r["id"] for r in result.videos] == ["v"]
+
+
+@patch("app.extractor.get_video_details")
+@patch("app.extractor.list_source_videos")
+def test_extract_source_passes_include_transcript_through(mock_list, mock_get_details):
+    mock_list.return_value = ("Canal", ["a"])
+    mock_get_details.return_value = _detail("a")
+
+    extract_source(CHANNEL, "channel", None, None, True)
+    assert mock_get_details.call_args.kwargs["include_transcript"] is True
+    mock_list.assert_called_once_with(CHANNEL, "channel")
+
+
+@patch("app.extractor.get_video_details")
+@patch("app.extractor.list_source_videos")
+def test_extract_source_returns_source_title(mock_list, mock_get_details):
+    mock_list.return_value = ("Meu Canal", ["a"])
+    mock_get_details.return_value = _detail("a")
+
+    result = extract_source(CHANNEL, "channel", None, None, False)
+    assert result.source_title == "Meu Canal"
 
 
 def test_classify_playlist_url():

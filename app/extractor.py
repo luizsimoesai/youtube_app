@@ -1,5 +1,6 @@
 import json
 import time
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Callable, Optional
 from urllib.parse import parse_qs, urlparse
@@ -263,21 +264,30 @@ def _parse_date_boundary(date_str: Optional[str]) -> Optional[datetime]:
     return datetime.strptime(date_str, "%Y-%m-%d")
 
 
-def extract_channel(
-    channel_url: str,
+@dataclass
+class ExtractionResult:
+    source_title: str
+    videos: list[dict]
+
+
+def extract_source(
+    url: str,
+    kind: str,
     start_date: Optional[str],
     end_date: Optional[str],
+    include_transcript: bool,
     on_progress: Optional[Callable[[int, int], None]] = None,
-) -> list[dict]:
-    start_dt = _parse_date_boundary(start_date)
-    end_dt = _parse_date_boundary(end_date)
+) -> ExtractionResult:
+    use_dates = kind != "video"
+    start_dt = _parse_date_boundary(start_date) if use_dates else None
+    end_dt = _parse_date_boundary(end_date) if use_dates else None
 
-    video_ids = get_channel_video_ids(channel_url)
+    title, video_ids = list_source_videos(url, kind)
     total = len(video_ids)
     results: list[dict] = []
 
     for index, video_id in enumerate(video_ids, start=1):
-        details = get_video_details(video_id)
+        details = get_video_details(video_id, include_transcript=include_transcript)
         if on_progress:
             on_progress(index, total)
 
@@ -287,13 +297,15 @@ def extract_channel(
         video_dt = datetime.strptime(details["upload_date"], "%Y%m%d")
 
         if start_dt and video_dt < start_dt:
-            # A listagem do canal é cronológica decrescente: a partir daqui
-            # todos os vídeos restantes são ainda mais antigos.
-            break
+            if kind == "channel":
+                # A listagem do canal é cronológica decrescente: a partir daqui
+                # todos os vídeos restantes são ainda mais antigos.
+                break
+            continue
 
         if end_dt and video_dt > end_dt:
             continue
 
         results.append(details)
 
-    return results
+    return ExtractionResult(source_title=title, videos=results)
