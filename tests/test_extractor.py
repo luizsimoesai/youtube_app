@@ -1,6 +1,6 @@
 import pytest
 
-from app.extractor import normalize_channel_url
+from app.extractor import classify_source, normalize_channel_url
 
 
 def test_normalize_full_url_with_videos_suffix_unchanged():
@@ -263,3 +263,36 @@ def test_extract_channel_skips_videos_where_details_are_none(
 
     results = extract_channel("https://www.youtube.com/@nome/videos", None, None)
     assert [r["id"] for r in results] == ["b"]
+
+
+def test_classify_playlist_url():
+    url = "https://www.youtube.com/playlist?list=PL123"
+    assert classify_source(url) == ("playlist", url)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.youtube.com/watch?v=abc123",
+        "https://youtu.be/abc123",
+        "https://www.youtube.com/shorts/abc123",
+        "https://www.youtube.com/watch?v=abc123&list=PL123",
+    ],
+)
+def test_classify_video_urls(url):
+    kind, out = classify_source(url)
+    assert kind == "video"
+    assert out == url
+
+
+@pytest.mark.parametrize(
+    "raw", ["@canal", "canal", "https://www.youtube.com/@canal/videos"]
+)
+def test_classify_channel(raw):
+    assert classify_source(raw) == ("channel", normalize_channel_url(raw))
+
+
+@pytest.mark.parametrize("raw", ["https://evil.com/playlist?list=PL1", ""])
+def test_classify_rejects_invalid(raw):
+    with pytest.raises(ValueError):
+        classify_source(raw)

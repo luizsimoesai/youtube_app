@@ -1,7 +1,7 @@
 import time
 from datetime import datetime
 from typing import Callable, Optional
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import yt_dlp
 
@@ -24,17 +24,48 @@ ALLOWED_YOUTUBE_HOSTS = {
 }
 
 
+def _is_url(raw: str) -> bool:
+    return raw.startswith("http://") or raw.startswith("https://")
+
+
+def _parse_youtube_url(url: str):
+    parsed = urlparse(url)
+    hostname = (parsed.hostname or "").lower()
+    if hostname not in ALLOWED_YOUTUBE_HOSTS:
+        raise ValueError("Canal deve ser uma URL do YouTube.")
+    return parsed
+
+
+def classify_source(raw: str) -> tuple[str, str]:
+    raw = raw.strip()
+    if not raw:
+        raise ValueError("Entrada não pode ser vazia.")
+    if not _is_url(raw):
+        return "channel", normalize_channel_url(raw)
+
+    parsed = _parse_youtube_url(raw)
+    hostname = (parsed.hostname or "").lower()
+    path = parsed.path.rstrip("/")
+    query = parse_qs(parsed.query)
+    if hostname in {"youtu.be", "www.youtu.be"} and path:
+        return "video", raw
+    if path == "/watch" and query.get("v"):
+        return "video", raw
+    if path.startswith("/shorts/"):
+        return "video", raw
+    if path == "/playlist" and query.get("list"):
+        return "playlist", raw
+    return "channel", normalize_channel_url(raw)
+
+
 def normalize_channel_url(raw: str) -> str:
     raw = raw.strip()
     if not raw:
         raise ValueError("Canal não pode ser vazio.")
 
-    if raw.startswith("http://") or raw.startswith("https://"):
+    if _is_url(raw):
         url = raw.rstrip("/")
-        parsed = urlparse(url)
-        hostname = (parsed.hostname or "").lower()
-        if hostname not in ALLOWED_YOUTUBE_HOSTS:
-            raise ValueError("Canal deve ser uma URL do YouTube.")
+        _parse_youtube_url(url)
         for suffix in YOUTUBE_TAB_SUFFIXES:
             if url.endswith(suffix):
                 url = url[: -len(suffix)]
