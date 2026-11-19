@@ -80,24 +80,23 @@ class ChannelNotFoundError(Exception):
     pass
 
 
-def get_channel_video_ids(channel_url: str) -> list[str]:
-    ydl_opts = {
-        "extract_flat": "in_playlist",
-        "quiet": True,
-        "skip_download": True,
-        "ignoreerrors": True,
-    }
-    try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(channel_url, download=False)
-    except yt_dlp.utils.DownloadError as exc:
-        raise ChannelNotFoundError(
-            f"Não foi possível acessar o canal: {exc}"
-        ) from exc
+def _extract_video_id(url: str) -> str:
+    parsed = _parse_youtube_url(url)
+    hostname = (parsed.hostname or "").lower()
+    path = parsed.path.rstrip("/")
+    video_id = ""
+    if hostname in {"youtu.be", "www.youtu.be"}:
+        video_id = path.lstrip("/").split("/")[0]
+    elif path == "/watch":
+        video_id = (parse_qs(parsed.query).get("v") or [""])[0]
+    elif path.startswith("/shorts/"):
+        video_id = path[len("/shorts/"):].split("/")[0]
+    if not video_id:
+        raise ValueError("URL de vídeo inválida.")
+    return video_id
 
-    if not info:
-        raise ChannelNotFoundError("Canal não encontrado ou sem vídeos.")
 
+def _flatten_entries(info: dict) -> list[str]:
     video_ids: list[str] = []
     for entry in info.get("entries") or []:
         if not entry:
@@ -108,11 +107,47 @@ def get_channel_video_ids(channel_url: str) -> list[str]:
                     video_ids.append(sub["id"])
         elif "id" in entry:
             video_ids.append(entry["id"])
-
-    if not video_ids:
-        raise ChannelNotFoundError("Canal não encontrado ou sem vídeos publicados.")
-
     return video_ids
+
+
+def list_source_videos(url: str, kind: str) -> tuple[str, list[str]]:
+    if kind == "video":
+        video_id = _extract_video_id(url)
+        watch_url = f"https://www.youtube.com/watch?v={video_id}"
+        ydl_opts = {"quiet": True, "skip_download": True, "ignoreerrors": True}
+    else:
+        watch_url = url
+        ydl_opts = {
+            "extract_flat": "in_playlist",
+            "quiet": True,
+            "skip_download": True,
+            "ignoreerrors": True,
+        }
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(watch_url, download=False)
+    except yt_dlp.utils.DownloadError as exc:
+        raise ChannelNotFoundError(f"Não foi possível acessar a fonte: {exc}") from exc
+
+    if not info:
+        raise ChannelNotFoundError("Fonte não encontrada ou sem vídeos.")
+
+    if kind == "video":
+        return info.get("title") or video_id, [video_id]
+
+    video_ids = _flatten_entries(info)
+    if not video_ids:
+        raise ChannelNotFoundError("Fonte não encontrada ou sem vídeos publicados.")
+
+    if kind == "playlist":
+        title = info.get("title")
+    else:
+        title = info.get("channel") or info.get("uploader") or info.get("title")
+    return title or "", video_ids
+
+
+def get_channel_video_ids(channel_url: str) -> list[str]:
+    return list_source_videos(channel_url, "channel")[1]
 
 
 def _get_video_details_once(video_id: str) -> Optional[dict]:

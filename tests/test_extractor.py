@@ -296,3 +296,69 @@ def test_classify_channel(raw):
 def test_classify_rejects_invalid(raw):
     with pytest.raises(ValueError):
         classify_source(raw)
+
+
+from app.extractor import list_source_videos
+
+
+@patch("app.extractor.yt_dlp.YoutubeDL")
+def test_list_source_videos_playlist_returns_title_and_ids(mock_ydl_class):
+    mock_ydl_class.return_value = _make_fake_ydl(
+        {"title": "Minha Lista", "entries": [{"id": "a"}, {"id": "b"}]}
+    )
+    assert list_source_videos(
+        "https://www.youtube.com/playlist?list=PL1", "playlist"
+    ) == ("Minha Lista", ["a", "b"])
+
+
+@patch("app.extractor.yt_dlp.YoutubeDL")
+def test_list_source_videos_playlist_skips_none_entries(mock_ydl_class):
+    mock_ydl_class.return_value = _make_fake_ydl(
+        {"title": "L", "entries": [None, {"id": "a"}, None]}
+    )
+    _, ids = list_source_videos("https://www.youtube.com/playlist?list=PL1", "playlist")
+    assert ids == ["a"]
+
+
+@patch("app.extractor.yt_dlp.YoutubeDL")
+def test_list_source_videos_channel_uses_uploader_as_title(mock_ydl_class):
+    url = "https://www.youtube.com/@nome/videos"
+    mock_ydl_class.return_value = _make_fake_ydl(
+        {"uploader": "Up", "title": "Nome - Videos", "entries": [{"id": "a"}]}
+    )
+    assert list_source_videos(url, "channel") == ("Up", ["a"])
+
+    mock_ydl_class.return_value = _make_fake_ydl(
+        {"channel": "Ch", "uploader": "Up", "title": "T", "entries": [{"id": "a"}]}
+    )
+    assert list_source_videos(url, "channel")[0] == "Ch"
+
+    mock_ydl_class.return_value = _make_fake_ydl(
+        {"title": "T", "entries": [{"id": "a"}]}
+    )
+    assert list_source_videos(url, "channel")[0] == "T"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.youtube.com/watch?v=abc123&list=PLxyz",
+        "https://youtu.be/abc123?si=x",
+        "https://www.youtube.com/shorts/abc123",
+    ],
+)
+@patch("app.extractor.yt_dlp.YoutubeDL")
+def test_list_source_videos_video_kind_returns_single_id(mock_ydl_class, url):
+    fake = _make_fake_ydl({"id": "abc123", "title": "Meu Video"})
+    mock_ydl_class.return_value = fake
+    assert list_source_videos(url, "video") == ("Meu Video", ["abc123"])
+    called_url = fake.extract_info.call_args[0][0]
+    assert called_url == "https://www.youtube.com/watch?v=abc123"
+    assert "extract_flat" not in mock_ydl_class.call_args[0][0]
+
+
+@patch("app.extractor.yt_dlp.YoutubeDL")
+def test_list_source_videos_empty_raises_channel_not_found(mock_ydl_class):
+    mock_ydl_class.return_value = _make_fake_ydl({"title": "L", "entries": []})
+    with pytest.raises(ChannelNotFoundError):
+        list_source_videos("https://www.youtube.com/playlist?list=PL1", "playlist")
