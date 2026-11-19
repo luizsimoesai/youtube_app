@@ -8,10 +8,15 @@
 </head>
 <body>
     <main class="container">
-        <h1>YouTube Scraper</h1>
-        <p class="subtitle">Extraia títulos, descrições, datas e transcrições de canais, playlists ou vídeos, sem usar a API oficial.</p>
+        <header class="app-header">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <div>
+                <h1>YouTube Scraper</h1>
+                <p class="subtitle">Extraia títulos, descrições, datas e transcrições de canais, playlists ou vídeos, sem usar a API oficial.</p>
+            </div>
+        </header>
 
-        <form id="extract-form">
+        <form id="extract-form" class="card">
             <label for="channel">Canal, playlist ou vídeo (URL, @handle ou nome)</label>
             <input type="text" id="channel" name="channel" placeholder="@nomedocanal" required />
 
@@ -28,10 +33,14 @@
                 </div>
 
                 <div class="custom-dates" id="custom-dates" hidden>
-                    <label for="start-date">Início</label>
-                    <input type="date" id="start-date" name="start-date" />
-                    <label for="end-date">Fim</label>
-                    <input type="date" id="end-date" name="end-date" />
+                    <span class="date-field">
+                        <label for="start-date">Início</label>
+                        <input type="date" id="start-date" name="start-date" />
+                    </span>
+                    <span class="date-field">
+                        <label for="end-date">Fim</label>
+                        <input type="date" id="end-date" name="end-date" />
+                    </span>
                 </div>
             </fieldset>
 
@@ -47,30 +56,32 @@
 
         <section id="error-banner" class="error-banner" hidden></section>
 
-        <section id="progress-section" hidden>
+        <section id="progress-section" class="card progress-card" hidden>
             <p id="progress-text">Processando...</p>
             <progress id="progress-bar" value="0" max="1"></progress>
         </section>
 
-        <section id="results-section" hidden>
+        <section id="results-section" class="card results-card" hidden>
             <div class="export-buttons">
                 <a id="export-json" href="#" download>Exportar JSON</a>
                 <a id="export-csv" href="#" download>Exportar CSV</a>
             </div>
             <p id="output-dir" class="output-dir" hidden></p>
             <p id="empty-message" hidden>Nenhum vídeo encontrado nesse período.</p>
-            <table id="results-table">
-                <thead>
-                    <tr>
-                        <th>Título</th>
-                        <th>Data</th>
-                        <th>Descrição</th>
-                        <th id="transcript-header">Transcrição</th>
-                        <th>Link</th>
-                    </tr>
-                </thead>
-                <tbody id="results-body"></tbody>
-            </table>
+            <div class="table-wrap">
+                <table id="results-table">
+                    <thead>
+                        <tr>
+                            <th>Título</th>
+                            <th>Data</th>
+                            <th>Descrição</th>
+                            <th id="transcript-header">Transcrição</th>
+                            <th>Link</th>
+                        </tr>
+                    </thead>
+                    <tbody id="results-body"></tbody>
+                </table>
+            </div>
         </section>
     </main>
 
