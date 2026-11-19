@@ -7,6 +7,7 @@ class ExtractRequest(BaseModel):
     channel: str
     start_date: Optional[str] = None
     end_date: Optional[str] = None
+    include_transcript: bool = False
 
 
 class ExtractResponse(BaseModel):
@@ -21,6 +22,8 @@ class JobStatusResponse(BaseModel):
     processed: int
     total: int
     error_message: Optional[str] = None
+    output_dir: Optional[str] = None
+    source_kind: Optional[str] = None
 
 
 class VideoItem(BaseModel):
@@ -29,3 +32,6 @@ class VideoItem(BaseModel):
     description: str
     upload_date: str
     url: str
+    transcript: Optional[str] = None
+    transcript_language: Optional[str] = None
+    transcript_status: Optional[str] = None

@@ -1,6 +1,4 @@
 import asyncio
-import csv
-import io
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -10,19 +8,12 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from app.exports import build_csv
 from app.extractor import classify_source
 from app.jobs import job_store
 from app.models import ExtractRequest, ExtractResponse, JobStatusResponse, VideoItem
 
 STATIC_DIR = Path(__file__).parent / "static"
-CSV_FIELDNAMES = ["id", "title", "description", "upload_date", "url"]
-CSV_FORMULA_TRIGGER_CHARS = ("=", "+", "-", "@")
-
-
-def _sanitize_csv_field(value: str) -> str:
-    if isinstance(value, str) and value.startswith(CSV_FORMULA_TRIGGER_CHARS):
-        return f"'{value}"
-    return value
 
 
 @asynccontextmanager
@@ -114,19 +105,8 @@ async def export(job_id: str, format: str = "json"):
         )
 
     if format == "csv":
-        buffer = io.StringIO()
-        writer = csv.DictWriter(buffer, fieldnames=CSV_FIELDNAMES)
-        writer.writeheader()
-        for row in job.results:
-            sanitized_row = dict(row)
-            for field_name in ("title", "description"):
-                if field_name in sanitized_row:
-                    sanitized_row[field_name] = _sanitize_csv_field(
-                        sanitized_row[field_name]
-                    )
-            writer.writerow(sanitized_row)
         return Response(
-            content=buffer.getvalue(),
+            content=build_csv(job.results, job.include_transcript),
             media_type="text/csv",
             headers={"Content-Disposition": f"attachment; filename=videos_{job_id}.csv"},
         )
