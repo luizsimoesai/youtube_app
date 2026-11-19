@@ -1,3 +1,4 @@
+import pytest
 import csv
 import io
 
@@ -36,8 +37,9 @@ def test_build_csv_handles_missing_transcript_fields():
     assert row["transcript"] == ""
 
 
-def test_build_csv_neutralizes_formula_in_transcript():
-    evil = '=HYPERLINK("http://x","y")'
+@pytest.mark.parametrize("prefix", ["=", "+", "-", "@"])
+def test_build_csv_neutralizes_formula_in_transcript(prefix):
+    evil = f'{prefix}HYPERLINK("http://x","y")'
     out = build_csv([{**ROW, "transcript": evil}], True)
     row = next(csv.DictReader(io.StringIO(out)))
     assert row["transcript"].startswith("'")

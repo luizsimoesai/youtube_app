@@ -516,3 +516,40 @@ def test_get_video_details_without_transcript_has_no_transcript_keys(mock_ydl_cl
     )
     details = get_video_details("vid1")
     assert not any(k.startswith("transcript") for k in details)
+
+
+def test_json3_to_text_separates_events_without_whitespace():
+    data = {
+        "events": [
+            {"segs": [{"utf8": "Hello world."}]},
+            {"segs": [{"utf8": "Second line."}]},
+        ]
+    }
+    assert json3_to_text(data) == "Hello world. Second line."
+
+
+@patch("app.extractor.list_source_videos")
+@patch("app.extractor.yt_dlp.YoutubeDL")
+def test_extract_source_playlist_skips_subtitle_fetch_for_out_of_range(
+    mock_ydl_class, mock_list
+):
+    mock_list.return_value = ("Lista", ["old", "new"])
+    infos = {
+        "old": {"title": "O", "upload_date": "20230101", "language": "en",
+                "subtitles": {"en": _track("u")}},
+        "new": {"title": "N", "upload_date": "20240301", "language": "en",
+                "subtitles": {"en": _track("u")}},
+    }
+    fake = MagicMock()
+    fake.__enter__.return_value = fake
+    fake.extract_info.side_effect = lambda url, download=False: infos[url.split("=")[-1]]
+    body = {"events": [{"segs": [{"utf8": "Hi"}]}]}
+    fake.urlopen.return_value.read.return_value = json.dumps(body).encode()
+    mock_ydl_class.return_value = fake
+
+    result = extract_source(
+        "https://www.youtube.com/playlist?list=PL1", "playlist", "2024-01-01", None, True
+    )
+    assert [v["id"] for v in result.videos] == ["new"]
+    assert result.videos[0]["transcript"] == "Hi"
+    assert fake.urlopen.call_count == 1

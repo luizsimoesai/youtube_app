@@ -79,7 +79,10 @@ outputs/<fonte>_<YYYY-MM-DD>/
   transcrição (ou um aviso de que ela não está disponível).
 - A raiz pode ser alterada pela variável de ambiente `OUTPUTS_DIR`. Sem ela,
   usa a pasta `outputs/` na raiz do projeto. A pasta `outputs/` está no
-  `.gitignore`.
+  `.gitignore`. Um `OUTPUTS_DIR` relativo é resolvido a partir do diretório
+  em que o servidor foi iniciado.
+- Se a gravação da pasta falhar, o job termina mesmo assim, com os resultados
+  disponíveis e um aviso na tela (a pasta não é criada).
 - A pasta é gravada apenas no disco da máquina onde o app roda.
 
 ## Rodando os testes

@@ -81,3 +81,9 @@ def test_get_outputs_root_respects_env(tmp_path, monkeypatch):
     assert get_outputs_root() == tmp_path / "o"
     monkeypatch.delenv("OUTPUTS_DIR")
     assert get_outputs_root().name == "outputs"
+
+
+def test_write_output_folder_ids_differing_only_by_case_get_distinct_files(tmp_path):
+    folder = write_output_folder(tmp_path, "X", [video("AbC"), video("abc")], TODAY)
+    names = [p.name.lower() for p in folder.glob("*.md") if p.name != "index.md"]
+    assert len(names) == 2 and len(set(names)) == 2

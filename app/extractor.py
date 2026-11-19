@@ -1,4 +1,5 @@
 import json
+import logging
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -186,11 +187,12 @@ def pick_subtitle_track(info: dict) -> Optional[tuple[str, str]]:
 
 
 def json3_to_text(data: dict) -> str:
-    parts: list[str] = []
-    for event in data.get("events") or []:
-        for seg in event.get("segs") or []:
-            parts.append(seg.get("utf8") or "")
-    return " ".join("".join(parts).split())
+    events = data.get("events") or []
+    text = " ".join(
+        "".join(seg.get("utf8") or "" for seg in event.get("segs") or [])
+        for event in events
+    )
+    return " ".join(text.split())
 
 
 def fetch_transcript(ydl, info: dict) -> tuple[Optional[str], Optional[str]]:
@@ -205,11 +207,16 @@ def fetch_transcript(ydl, info: dict) -> tuple[Optional[str], Optional[str]]:
             return None, None
         return text, lang
     except Exception:
+        logging.getLogger(__name__).debug(
+            "Falha ao obter/ler legendas", exc_info=True
+        )
         return None, None
 
 
 def _get_video_details_once(
-    video_id: str, include_transcript: bool = False
+    video_id: str,
+    include_transcript: bool = False,
+    keep: Optional[Callable[[str], bool]] = None,
 ) -> Optional[dict]:
     url = f"https://www.youtube.com/watch?v={video_id}"
     ydl_opts = {
@@ -224,8 +231,12 @@ def _get_video_details_once(
         info = ydl.extract_info(url, download=False)
         if not info or not info.get("upload_date"):
             return None
+        # Fora do período: não baixa legendas (extract_source descartará o vídeo).
+        wants_transcript = include_transcript and (
+            keep is None or keep(info["upload_date"])
+        )
         transcript, language = (
-            fetch_transcript(ydl, info) if include_transcript else (None, None)
+            fetch_transcript(ydl, info) if wants_transcript else (None, None)
         )
 
     details = {
@@ -235,7 +246,7 @@ def _get_video_details_once(
         "upload_date": info["upload_date"],
         "url": url,
     }
-    if include_transcript:
+    if wants_transcript:
         details["transcript"] = transcript
         details["transcript_language"] = language
         details["transcript_status"] = "ok" if transcript else "unavailable"
@@ -247,11 +258,12 @@ def get_video_details(
     retries: int = 1,
     backoff_seconds: float = 2.0,
     include_transcript: bool = False,
+    keep: Optional[Callable[[str], bool]] = None,
 ) -> Optional[dict]:
     attempts = retries + 1
     for attempt in range(attempts):
         try:
-            return _get_video_details_once(video_id, include_transcript)
+            return _get_video_details_once(video_id, include_transcript, keep)
         except Exception:
             if attempt < attempts - 1:
                 time.sleep(backoff_seconds)
@@ -286,8 +298,18 @@ def extract_source(
     total = len(video_ids)
     results: list[dict] = []
 
+    def in_range(upload_date: str) -> bool:
+        video_dt = datetime.strptime(upload_date, "%Y%m%d")
+        if start_dt and video_dt < start_dt:
+            return False
+        if end_dt and video_dt > end_dt:
+            return False
+        return True
+
     for index, video_id in enumerate(video_ids, start=1):
-        details = get_video_details(video_id, include_transcript=include_transcript)
+        details = get_video_details(
+            video_id, include_transcript=include_transcript, keep=in_range
+        )
         if on_progress:
             on_progress(index, total)
 

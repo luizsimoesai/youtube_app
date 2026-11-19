@@ -70,9 +70,9 @@ def write_output_folder(root: Path, source_title: str, videos: list[dict], today
     for video in videos:
         base = f"{_format_date(video.get('upload_date'))}_{slugify(video.get('title'))}_{_safe_id(video.get('id'))}"
         filename, n = f"{base}.md", 2
-        while filename in used:
+        while filename.lower() in used:
             filename, n = f"{base}-{n}.md", n + 1
-        used.add(filename)
+        used.add(filename.lower())
         (folder / filename).write_text(_video_markdown(video), encoding="utf-8")
         index_lines.append(f"- [{video.get('title') or 'Sem título'}]({filename})")
     (folder / "index.md").write_text("\n".join(index_lines) + "\n", encoding="utf-8")
