@@ -3,19 +3,19 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>YouTube Channel Scraper</title>
+    <title>YouTube Scraper</title>
     <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
     <main class="container">
-        <h1>YouTube Channel Scraper</h1>
-        <p class="subtitle">Extraia títulos, descrições e datas de vídeos de um canal, sem usar a API oficial.</p>
+        <h1>YouTube Scraper</h1>
+        <p class="subtitle">Extraia títulos, descrições, datas e transcrições de canais, playlists ou vídeos, sem usar a API oficial.</p>
 
         <form id="extract-form">
-            <label for="channel">Canal (URL, @handle ou nome)</label>
+            <label for="channel">Canal, playlist ou vídeo (URL, @handle ou nome)</label>
             <input type="text" id="channel" name="channel" placeholder="@nomedocanal" required />
 
-            <fieldset>
+            <fieldset id="period-fieldset">
                 <legend>Período</legend>
                 <div class="presets" id="presets">
                     <button type="button" data-preset="7">Última semana</button>
@@ -35,6 +35,13 @@
                 </div>
             </fieldset>
 
+            <p id="video-note" class="video-note" hidden>Para vídeo único, o período é ignorado.</p>
+
+            <label class="checkbox-label" for="include-transcript">
+                <input type="checkbox" id="include-transcript" name="include-transcript" />
+                Incluir transcrição
+            </label>
+
             <button type="submit" id="submit-button">Buscar vídeos</button>
         </form>
 
@@ -50,6 +57,7 @@
                 <a id="export-json" href="#" download>Exportar JSON</a>
                 <a id="export-csv" href="#" download>Exportar CSV</a>
             </div>
+            <p id="output-dir" class="output-dir" hidden></p>
             <p id="empty-message" hidden>Nenhum vídeo encontrado nesse período.</p>
             <table id="results-table">
                 <thead>
@@ -57,6 +65,7 @@
                         <th>Título</th>
                         <th>Data</th>
                         <th>Descrição</th>
+                        <th id="transcript-header">Transcrição</th>
                         <th>Link</th>
                     </tr>
                 </thead>
