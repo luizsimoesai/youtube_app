@@ -1,3 +1,4 @@
+import json
 import time
 from datetime import datetime
 from typing import Callable, Optional
@@ -150,35 +151,106 @@ def get_channel_video_ids(channel_url: str) -> list[str]:
     return list_source_videos(channel_url, "channel")[1]
 
 
-def _get_video_details_once(video_id: str) -> Optional[dict]:
+def _json3_url(entries) -> Optional[str]:
+    for entry in entries or []:
+        if isinstance(entry, dict) and entry.get("ext") == "json3" and entry.get("url"):
+            return entry["url"]
+    return None
+
+
+def pick_subtitle_track(info: dict) -> Optional[tuple[str, str]]:
+    manual = info.get("subtitles") or {}
+    auto = info.get("automatic_captions") or {}
+
+    lang = info.get("language")
+    if not lang:
+        for key in auto:
+            if key.endswith("-orig"):
+                lang = key[: -len("-orig")]
+                break
+    if not lang:
+        return None
+
+    candidates = [manual.get(lang)]
+    candidates += [
+        entries for key, entries in manual.items()
+        if key != lang and key.startswith(f"{lang}-")
+    ]
+    candidates += [auto.get(f"{lang}-orig"), auto.get(lang)]
+    for entries in candidates:
+        url = _json3_url(entries)
+        if url:
+            return lang, url
+    return None
+
+
+def json3_to_text(data: dict) -> str:
+    parts: list[str] = []
+    for event in data.get("events") or []:
+        for seg in event.get("segs") or []:
+            parts.append(seg.get("utf8") or "")
+    return " ".join("".join(parts).split())
+
+
+def fetch_transcript(ydl, info: dict) -> tuple[Optional[str], Optional[str]]:
+    try:
+        track = pick_subtitle_track(info)
+        if not track:
+            return None, None
+        lang, url = track
+        body = ydl.urlopen(url).read()
+        text = json3_to_text(json.loads(body))
+        if not text:
+            return None, None
+        return text, lang
+    except Exception:
+        return None, None
+
+
+def _get_video_details_once(
+    video_id: str, include_transcript: bool = False
+) -> Optional[dict]:
     url = f"https://www.youtube.com/watch?v={video_id}"
     ydl_opts = {
         "quiet": True,
         "skip_download": True,
         "ignoreerrors": True,
     }
+    if include_transcript:
+        ydl_opts["writesubtitles"] = True
+        ydl_opts["writeautomaticsub"] = True
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=False)
+        if not info or not info.get("upload_date"):
+            return None
+        transcript, language = (
+            fetch_transcript(ydl, info) if include_transcript else (None, None)
+        )
 
-    if not info or not info.get("upload_date"):
-        return None
-
-    return {
+    details = {
         "id": video_id,
         "title": info.get("title") or "",
         "description": info.get("description") or "",
         "upload_date": info["upload_date"],
         "url": url,
     }
+    if include_transcript:
+        details["transcript"] = transcript
+        details["transcript_language"] = language
+        details["transcript_status"] = "ok" if transcript else "unavailable"
+    return details
 
 
 def get_video_details(
-    video_id: str, retries: int = 1, backoff_seconds: float = 2.0
+    video_id: str,
+    retries: int = 1,
+    backoff_seconds: float = 2.0,
+    include_transcript: bool = False,
 ) -> Optional[dict]:
     attempts = retries + 1
     for attempt in range(attempts):
         try:
-            return _get_video_details_once(video_id)
+            return _get_video_details_once(video_id, include_transcript)
         except Exception:
             if attempt < attempts - 1:
                 time.sleep(backoff_seconds)

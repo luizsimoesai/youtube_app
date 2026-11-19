@@ -362,3 +362,118 @@ def test_list_source_videos_empty_raises_channel_not_found(mock_ydl_class):
     mock_ydl_class.return_value = _make_fake_ydl({"title": "L", "entries": []})
     with pytest.raises(ChannelNotFoundError):
         list_source_videos("https://www.youtube.com/playlist?list=PL1", "playlist")
+
+
+import json
+
+from app.extractor import fetch_transcript, json3_to_text, pick_subtitle_track
+
+
+def _track(url):
+    return [{"ext": "vtt", "url": url + "-vtt"}, {"ext": "json3", "url": url}]
+
+
+def test_pick_subtitle_track_prefers_manual_over_automatic():
+    info = {
+        "language": "en",
+        "subtitles": {"en": _track("manual")},
+        "automatic_captions": {"en-orig": _track("auto-orig"), "en": _track("auto")},
+    }
+    assert pick_subtitle_track(info) == ("en", "manual")
+
+
+def test_pick_subtitle_track_falls_back_to_automatic_orig():
+    info = {
+        "language": "en",
+        "subtitles": {},
+        "automatic_captions": {"en-orig": _track("auto-orig"), "en": _track("auto")},
+    }
+    assert pick_subtitle_track(info) == ("en", "auto-orig")
+
+
+def test_pick_subtitle_track_keeps_original_language_not_translation():
+    info = {
+        "language": "pt",
+        "subtitles": {},
+        "automatic_captions": {"en": _track("en-auto"), "pt": _track("pt-auto")},
+    }
+    assert pick_subtitle_track(info) == ("pt", "pt-auto")
+
+
+def test_pick_subtitle_track_none_when_no_tracks():
+    assert pick_subtitle_track({"language": "en"}) is None
+    assert pick_subtitle_track({"subtitles": {}, "automatic_captions": {}}) is None
+    info = {"language": "pt", "automatic_captions": {"en": _track("en-auto")}}
+    assert pick_subtitle_track(info) is None
+
+
+def test_json3_to_text_joins_segments_without_timestamps():
+    data = {
+        "events": [
+            {"tStartMs": 0, "segs": [{"utf8": "Hello "}, {"utf8": "world."}]},
+            {"tStartMs": 900},
+            {"tStartMs": 1000, "segs": [{"utf8": "\n"}]},
+            {"tStartMs": 2000, "segs": [{"utf8": "Second line."}]},
+        ]
+    }
+    assert json3_to_text(data) == "Hello world. Second line."
+
+
+def test_fetch_transcript_returns_none_on_error_or_invalid_json():
+    info = {"language": "en", "subtitles": {"en": _track("u")}}
+    ydl = MagicMock()
+    ydl.urlopen.side_effect = RuntimeError("boom")
+    assert fetch_transcript(ydl, info) == (None, None)
+
+    ydl = MagicMock()
+    ydl.urlopen.return_value.read.return_value = b"<html>"
+    assert fetch_transcript(ydl, info) == (None, None)
+
+
+def test_fetch_transcript_returns_text_and_language():
+    info = {"language": "en", "subtitles": {"en": _track("u")}}
+    ydl = MagicMock()
+    body = {"events": [{"segs": [{"utf8": "Hi"}]}]}
+    ydl.urlopen.return_value.read.return_value = json.dumps(body).encode()
+    assert fetch_transcript(ydl, info) == ("Hi", "en")
+    ydl.urlopen.assert_called_once_with("u")
+
+
+@patch("app.extractor.yt_dlp.YoutubeDL")
+def test_get_video_details_with_transcript_marks_ok(mock_ydl_class):
+    fake = _make_fake_ydl(
+        {
+            "title": "T",
+            "upload_date": "20240115",
+            "language": "en",
+            "subtitles": {"en": _track("u")},
+        }
+    )
+    body = {"events": [{"segs": [{"utf8": "Hi there"}]}]}
+    fake.urlopen.return_value.read.return_value = json.dumps(body).encode()
+    mock_ydl_class.return_value = fake
+    details = get_video_details("vid1", include_transcript=True)
+    assert details["transcript"] == "Hi there"
+    assert details["transcript_language"] == "en"
+    assert details["transcript_status"] == "ok"
+
+
+@patch("app.extractor.yt_dlp.YoutubeDL")
+def test_get_video_details_with_transcript_unavailable(mock_ydl_class):
+    mock_ydl_class.return_value = _make_fake_ydl(
+        {"title": "T", "upload_date": "20240115", "language": "en"}
+    )
+    details = get_video_details("vid1", include_transcript=True)
+    assert details["id"] == "vid1"
+    assert details["transcript"] is None
+    assert details["transcript_language"] is None
+    assert details["transcript_status"] == "unavailable"
+
+
+@patch("app.extractor.yt_dlp.YoutubeDL")
+def test_get_video_details_without_transcript_has_no_transcript_keys(mock_ydl_class):
+    mock_ydl_class.return_value = _make_fake_ydl(
+        {"title": "T", "upload_date": "20240115", "language": "en"}
+    )
+    details = get_video_details("vid1")
+    assert not any(k.startswith("transcript") for k in details)
