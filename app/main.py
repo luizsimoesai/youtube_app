@@ -64,7 +64,11 @@ async def extract(request: ExtractRequest) -> ExtractResponse:
     _validate_date_format(request.end_date)
 
     job_id = job_store.create_job(
-        channel_url, kind, request.start_date, request.end_date
+        channel_url,
+        kind,
+        request.start_date,
+        request.end_date,
+        request.include_transcript,
     )
     return ExtractResponse(job_id=job_id)
 
@@ -79,6 +83,8 @@ async def status(job_id: str) -> JobStatusResponse:
         processed=job.processed,
         total=job.total,
         error_message=job.error_message,
+        output_dir=job.output_dir,
+        source_kind=job.kind,
     )
 
 

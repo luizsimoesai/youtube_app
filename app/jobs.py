@@ -1,10 +1,12 @@
 import asyncio
 import time
 import uuid
+from datetime import date
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
 from app.extractor import ChannelNotFoundError, extract_source
+from app.output import get_outputs_root, write_output_folder
 
 JOB_TTL_SECONDS = 60 * 60
 SWEEP_INTERVAL_SECONDS = 5 * 60
@@ -19,6 +21,7 @@ class JobRecord:
     kind: str = "channel"
     include_transcript: bool = False
     source_title: str = ""
+    output_dir: Optional[str] = None
     status: str = "pending"
     processed: int = 0
     total: int = 0
@@ -85,13 +88,28 @@ class JobStore:
             )
             job.results = result.videos
             job.source_title = result.source_title
+            if job.include_transcript:
+                try:
+                    path = await asyncio.to_thread(
+                        write_output_folder,
+                        get_outputs_root(),
+                        job.source_title,
+                        job.results,
+                        date.today(),
+                    )
+                    job.output_dir = str(path)
+                except Exception as exc:
+                    job.output_dir = None
+                    job.error_message = (
+                        f"Extração concluída, mas falhou ao gravar a pasta de saída: {exc}"
+                    )
             job.status = "done"
         except ChannelNotFoundError as exc:
             job.status = "error"
             job.error_message = str(exc)
         except Exception as exc:
             job.status = "error"
-            job.error_message = f"Falha ao extrair vídeos do canal: {exc}"
+            job.error_message = f"Falha ao extrair vídeos: {exc}"
         finally:
             job.finished_at = time.time()
 

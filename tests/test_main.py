@@ -1,3 +1,4 @@
+from pathlib import Path
 import threading
 import time
 
@@ -255,3 +256,105 @@ def test_index_page_served():
         response = client.get("/")
         assert response.status_code == 200
         assert "text/html" in response.headers["content-type"]
+
+
+def _fake_with_transcript(url, kind, start_date, end_date, include_transcript, on_progress):
+    on_progress(1, 1)
+    return ExtractionResult(
+        "Minha Playlist",
+        [
+            {
+                "id": "abc123",
+                "title": "Video 1",
+                "description": "d",
+                "upload_date": "20240115",
+                "url": "https://www.youtube.com/watch?v=abc123",
+                "transcript": "texto",
+                "transcript_language": "pt",
+            }
+        ],
+    )
+
+
+def test_extract_playlist_url_is_accepted_and_kind_is_playlist():
+    seen = {}
+
+    def fake(url, kind, start_date, end_date, include_transcript, on_progress):
+        seen["kind"] = kind
+        return ExtractionResult("P", [])
+
+    job_store._extract_fn = fake
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/extract",
+            json={"channel": "https://www.youtube.com/playlist?list=PLabc123"},
+        )
+        assert response.status_code == 200
+        status = _wait_for_status(client, response.json()["job_id"], "done")
+    assert seen["kind"] == "playlist"
+    assert status["source_kind"] == "playlist"
+
+
+def test_extract_with_transcript_writes_folder_and_exposes_output_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("OUTPUTS_DIR", str(tmp_path))
+    job_store._extract_fn = _fake_with_transcript
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/extract",
+            json={
+                "channel": "https://www.youtube.com/playlist?list=PLabc123",
+                "include_transcript": True,
+            },
+        )
+        job_id = response.json()["job_id"]
+        status = _wait_for_status(client, job_id, "done")
+        results = client.get(f"/api/results/{job_id}").json()
+    assert status["output_dir"] is not None
+    assert Path(status["output_dir"]).is_dir()
+    assert str(tmp_path) in status["output_dir"]
+    assert results[0]["transcript"] == "texto"
+    assert results[0]["transcript_language"] == "pt"
+
+
+def test_extract_without_transcript_creates_no_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("OUTPUTS_DIR", str(tmp_path))
+    job_store._extract_fn = fake_extract_success
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/extract", json={"channel": "https://www.youtube.com/@canal"}
+        )
+        status = _wait_for_status(client, response.json()["job_id"], "done")
+    assert status["output_dir"] is None
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_folder_write_failure_sets_error_but_keeps_results(tmp_path, monkeypatch):
+    monkeypatch.setenv("OUTPUTS_DIR", str(tmp_path))
+
+    def boom(*args, **kwargs):
+        raise OSError("disco cheio")
+
+    monkeypatch.setattr("app.jobs.write_output_folder", boom)
+    job_store._extract_fn = _fake_with_transcript
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/extract",
+            json={"channel": "https://www.youtube.com/@canal", "include_transcript": True},
+        )
+        job_id = response.json()["job_id"]
+        status = _wait_for_status(client, job_id, "done")
+        results = client.get(f"/api/results/{job_id}")
+    assert status["output_dir"] is None
+    assert status["error_message"]
+    assert "disco cheio" in status["error_message"]
+    assert results.status_code == 200
+    assert len(results.json()) == 1
+
+
+def test_extract_rejects_non_youtube_playlist_host_422():
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/extract",
+            json={"channel": "https://evil.com/playlist?list=PLabc123"},
+        )
+    assert response.status_code == 422
