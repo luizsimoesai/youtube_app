@@ -30,6 +30,8 @@ function applySourceKind(kind) {
     periodFieldset.hidden = isVideo;
 }
 
+document.getElementById("channel").addEventListener("input", () => applySourceKind(null));
+
 function formatDate(date) {
     return date.toISOString().slice(0, 10);
 }
