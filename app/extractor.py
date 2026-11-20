@@ -154,35 +154,56 @@ def get_channel_video_ids(channel_url: str) -> list[str]:
 
 
 def _json3_url(entries) -> Optional[str]:
+    # Faixas com `tlang=` são traduções automáticas, nunca o idioma original.
     for entry in entries or []:
-        if isinstance(entry, dict) and entry.get("ext") == "json3" and entry.get("url"):
-            return entry["url"]
+        if not isinstance(entry, dict) or entry.get("ext") != "json3":
+            continue
+        url = entry.get("url")
+        if url and "tlang=" not in url:
+            return url
+    return None
+
+
+def _original_language(info: dict) -> Optional[str]:
+    """Idioma falado originalmente no vídeo.
+
+    Em vídeos com dublagem automática, `info["language"]` descreve o formato
+    escolhido (pode ser uma dublagem), e há chaves `*-orig` para todo idioma
+    dublado. O sinal confiável é a faixa de áudio marcada como "original".
+    """
+    for fmt in info.get("formats") or []:
+        note = (fmt.get("format_note") or "").lower()
+        if fmt.get("language") and "original" in note and fmt.get("acodec") != "none":
+            return fmt["language"]
+    if info.get("language"):
+        return info["language"]
+    for key in info.get("automatic_captions") or {}:
+        if key.endswith("-orig"):
+            return key[: -len("-orig")]
     return None
 
 
 def pick_subtitle_track(info: dict) -> Optional[tuple[str, str]]:
+    lang = _original_language(info)
+    if not lang:
+        return None
+    base = lang.split("-")[0]
+
     manual = info.get("subtitles") or {}
     auto = info.get("automatic_captions") or {}
 
-    lang = info.get("language")
-    if not lang:
-        for key in auto:
-            if key.endswith("-orig"):
-                lang = key[: -len("-orig")]
-                break
-    if not lang:
-        return None
-
-    candidates = [manual.get(lang)]
+    candidates = [manual.get(lang), manual.get(base)]
     candidates += [
         entries for key, entries in manual.items()
-        if key != lang and key.startswith(f"{lang}-")
+        if key not in (lang, base) and key.startswith(f"{base}-")
     ]
-    candidates += [auto.get(f"{lang}-orig"), auto.get(lang)]
+    candidates += [
+        auto.get(f"{lang}-orig"), auto.get(f"{base}-orig"), auto.get(base)
+    ]
     for entries in candidates:
         url = _json3_url(entries)
         if url:
-            return lang, url
+            return base, url
     return None
 
 

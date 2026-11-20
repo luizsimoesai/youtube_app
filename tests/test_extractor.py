@@ -553,3 +553,66 @@ def test_extract_source_playlist_skips_subtitle_fetch_for_out_of_range(
     assert [v["id"] for v in result.videos] == ["new"]
     assert result.videos[0]["transcript"] == "Hi"
     assert fake.urlopen.call_count == 1
+
+
+# --- Idioma original em vídeos com dublagem automática (várias faixas de áudio) ---
+
+TLANG_URL = "https://www.youtube.com/api/timedtext?lang=ar&kind=asr&tlang=en"
+
+
+def _dubbed_info(**overrides):
+    # Retrato real: `language` aponta para a dublagem ("ar"); o áudio original
+    # é inglês e só aparece na nota do formato de áudio.
+    info = {
+        "language": "ar",
+        "formats": [
+            {"acodec": "mp4a", "language": "en-US",
+             "format_note": "English (US) original (default), low"},
+            {"acodec": "mp4a", "language": "ar", "format_note": "Arabic"},
+            {"acodec": "none", "language": None, "format_note": "1080p"},
+        ],
+        "subtitles": {},
+        "automatic_captions": {
+            "ar-orig": _track("ar-asr"),
+            "en-orig": _track("en-asr"),
+            "en": _track(TLANG_URL),
+            "ar": _track("ar-asr"),
+        },
+    }
+    info.update(overrides)
+    return info
+
+
+def test_pick_subtitle_track_uses_original_audio_language_for_dubbed_video():
+    assert pick_subtitle_track(_dubbed_info()) == ("en", "en-asr")
+
+
+def test_pick_subtitle_track_dubbed_video_prefers_manual_with_suffixed_key():
+    info = _dubbed_info(subtitles={"en-j3PyPqV-e1s": _track("manual-en")})
+    assert pick_subtitle_track(info) == ("en", "manual-en")
+
+
+def test_pick_subtitle_track_never_returns_a_machine_translation():
+    info = _dubbed_info()
+    del info["automatic_captions"]["en-orig"]
+    assert pick_subtitle_track(info) is None
+
+
+def test_pick_subtitle_track_portuguese_video_stays_portuguese():
+    info = {
+        "language": "pt",
+        "subtitles": {},
+        "automatic_captions": {"pt-orig": _track("pt-asr"), "en": _track(TLANG_URL)},
+    }
+    assert pick_subtitle_track(info) == ("pt", "pt-asr")
+
+
+def test_pick_subtitle_track_regional_original_language_matches_base_code():
+    info = {
+        "language": "ar",
+        "formats": [{"acodec": "mp4a", "language": "pt-BR",
+                     "format_note": "Portuguese (Brazil) original (default)"}],
+        "subtitles": {"pt-BR": _track("manual-pt")},
+        "automatic_captions": {},
+    }
+    assert pick_subtitle_track(info) == ("pt", "manual-pt")
