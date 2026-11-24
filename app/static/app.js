@@ -17,6 +17,9 @@ const periodFieldset = document.getElementById("period-fieldset");
 const videoNote = document.getElementById("video-note");
 const includeTranscriptInput = document.getElementById("include-transcript");
 const outputDirEl = document.getElementById("output-dir");
+const skippedNotice = document.getElementById("skipped-notice");
+const skippedSummary = document.getElementById("skipped-summary");
+const skippedList = document.getElementById("skipped-list");
 const transcriptHeader = document.getElementById("transcript-header");
 
 let selectedPreset = "all";
@@ -60,6 +63,28 @@ presetsContainer.addEventListener("click", (event) => {
     customDatesContainer.hidden = selectedPreset !== "custom";
 });
 
+function renderSkipped(skipped) {
+    skippedList.innerHTML = "";
+    skippedNotice.hidden = skipped.length === 0;
+    if (skipped.length === 0) return;
+
+    skippedSummary.textContent =
+        skipped.length === 1
+            ? "1 video was skipped because no metadata is available (private, removed or unavailable):"
+            : `${skipped.length} videos were skipped because no metadata is available (private, removed or unavailable):`;
+
+    skipped.forEach((item) => {
+        const li = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = item.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = item.url;
+        li.appendChild(link);
+        skippedList.appendChild(li);
+    });
+}
+
 function hideError() {
     errorBanner.hidden = true;
     errorBanner.textContent = "";
@@ -95,11 +120,11 @@ function buildExpandableCell(text, maxLength) {
         const toggle = document.createElement("button");
         toggle.type = "button";
         toggle.className = "toggle-description";
-        toggle.textContent = "ver mais";
+        toggle.textContent = "show more";
         toggle.addEventListener("click", () => {
             expanded = !expanded;
             textSpan.textContent = expanded ? text : short;
-            toggle.textContent = expanded ? "ver menos" : "ver mais";
+            toggle.textContent = expanded ? "show less" : "show more";
         });
         cell.appendChild(document.createTextNode(" "));
         cell.appendChild(toggle);
@@ -117,7 +142,7 @@ function buildTranscriptCell(video) {
         const cell = buildExpandableCell(video.transcript, 200);
         const badge = document.createElement("span");
         badge.className = "transcript-status transcript-ok";
-        badge.textContent = "Disponível";
+        badge.textContent = "Available";
         if (video.transcript_language) {
             badge.textContent += ` (${video.transcript_language})`;
         }
@@ -129,7 +154,7 @@ function buildTranscriptCell(video) {
     if (video.transcript_status === "unavailable") {
         const badge = document.createElement("span");
         badge.className = "transcript-status transcript-unavailable";
-        badge.textContent = "Sem transcrição";
+        badge.textContent = "No transcript";
         cell.appendChild(badge);
     }
     return cell;
@@ -156,7 +181,7 @@ function renderResults(videos) {
         link.href = video.url;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
-        link.textContent = "Assistir";
+        link.textContent = "Watch";
         linkCell.appendChild(link);
 
         const transcriptCell = buildTranscriptCell(video);
@@ -172,11 +197,11 @@ async function pollStatus(jobId) {
         const response = await fetch(`/api/status/${jobId}`);
         if (!response.ok) {
             const body = await response.json().catch(() => ({}));
-            throw new Error(body.detail || "Falha ao consultar status do job.");
+            throw new Error(body.detail || "Failed to fetch job status.");
         }
         const data = await response.json();
 
-        progressText.textContent = `${data.processed} de ${data.total || "?"} vídeos processados`;
+        progressText.textContent = `${data.processed} of ${data.total || "?"} videos processed`;
         progressBar.max = data.total || 1;
         progressBar.value = data.processed;
 
@@ -185,15 +210,16 @@ async function pollStatus(jobId) {
         if (data.status === "done") {
             clearInterval(pollTimer);
             if (data.output_dir) {
-                outputDirEl.textContent = `Pasta salva em: ${data.output_dir}`;
+                outputDirEl.textContent = `Folder saved at: ${data.output_dir}`;
                 outputDirEl.hidden = false;
             }
+            renderSkipped(data.skipped || []);
             jobWarning = data.error_message || "";
             await loadResults(jobId);
         } else if (data.status === "error") {
             clearInterval(pollTimer);
             progressSection.hidden = true;
-            showError(data.error_message || "Falha ao processar o canal.");
+            showError(data.error_message || "Failed to process the channel.");
             submitButton.disabled = false;
         }
     } catch (err) {
@@ -209,7 +235,7 @@ async function loadResults(jobId) {
         const response = await fetch(`/api/results/${jobId}`);
         if (!response.ok) {
             const body = await response.json().catch(() => ({}));
-            throw new Error(body.detail || "Falha ao carregar resultados.");
+            throw new Error(body.detail || "Failed to load results.");
         }
         const videos = await response.json();
 
@@ -234,6 +260,7 @@ form.addEventListener("submit", async (event) => {
     resultsSection.hidden = true;
     outputDirEl.hidden = true;
     outputDirEl.textContent = "";
+    renderSkipped([]);
     applySourceKind(null);
     jobWarning = "";
     jobIncludesTranscript = includeTranscriptInput.checked;
@@ -267,13 +294,13 @@ form.addEventListener("submit", async (event) => {
 
         if (!response.ok) {
             const body = await response.json().catch(() => ({}));
-            throw new Error(body.detail || "Falha ao iniciar a extração.");
+            throw new Error(body.detail || "Failed to start the extraction.");
         }
 
         const { job_id: jobId } = await response.json();
 
         progressSection.hidden = false;
-        progressText.textContent = "Iniciando...";
+        progressText.textContent = "Starting...";
         progressBar.value = 0;
 
         pollTimer = setInterval(() => pollStatus(jobId), 1500);
@@ -281,4 +308,26 @@ form.addEventListener("submit", async (event) => {
         showError(err.message);
         submitButton.disabled = false;
     }
+});
+
+document.getElementById("clear-button").addEventListener("click", () => {
+    clearInterval(pollTimer);
+    form.reset();
+    selectedPreset = "all";
+    presetsContainer.querySelectorAll("button").forEach((b) => {
+        b.classList.toggle("active", b.dataset.preset === "all");
+    });
+    customDatesContainer.hidden = true;
+    hideError();
+    progressSection.hidden = true;
+    resultsSection.hidden = true;
+    resultsBody.innerHTML = "";
+    outputDirEl.hidden = true;
+    outputDirEl.textContent = "";
+    renderSkipped([]);
+    applySourceKind(null);
+    jobWarning = "";
+    jobIncludesTranscript = false;
+    submitButton.disabled = false;
+    document.getElementById("channel").focus();
 });

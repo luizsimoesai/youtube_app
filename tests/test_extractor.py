@@ -5,31 +5,31 @@ from app.extractor import classify_source, normalize_channel_url
 
 def test_normalize_full_url_with_videos_suffix_unchanged():
     assert (
-        normalize_channel_url("https://www.youtube.com/@nome/videos")
-        == "https://www.youtube.com/@nome/videos"
+        normalize_channel_url("https://www.youtube.com/@name/videos")
+        == "https://www.youtube.com/@name/videos"
     )
 
 
 def test_normalize_full_url_without_suffix_appends_videos():
     assert (
-        normalize_channel_url("https://www.youtube.com/@nome")
-        == "https://www.youtube.com/@nome/videos"
+        normalize_channel_url("https://www.youtube.com/@name")
+        == "https://www.youtube.com/@name/videos"
     )
 
 
 def test_normalize_full_url_with_other_tab_replaces_with_videos():
     assert (
-        normalize_channel_url("https://www.youtube.com/@nome/streams")
-        == "https://www.youtube.com/@nome/videos"
+        normalize_channel_url("https://www.youtube.com/@name/streams")
+        == "https://www.youtube.com/@name/videos"
     )
 
 
 def test_normalize_handle_with_at_builds_url():
-    assert normalize_channel_url("@nome") == "https://www.youtube.com/@nome/videos"
+    assert normalize_channel_url("@name") == "https://www.youtube.com/@name/videos"
 
 
 def test_normalize_bare_name_builds_url():
-    assert normalize_channel_url("nome") == "https://www.youtube.com/@nome/videos"
+    assert normalize_channel_url("name") == "https://www.youtube.com/@name/videos"
 
 
 def test_normalize_blank_raises_value_error():
@@ -65,7 +65,7 @@ def test_get_channel_video_ids_flattens_entries(mock_ydl_class):
     mock_ydl_class.return_value = _make_fake_ydl(
         {"entries": [{"id": "vid1"}, {"id": "vid2"}]}
     )
-    assert get_channel_video_ids("https://www.youtube.com/@nome/videos") == [
+    assert get_channel_video_ids("https://www.youtube.com/@name/videos") == [
         "vid1",
         "vid2",
     ]
@@ -83,7 +83,7 @@ def test_get_channel_video_ids_flattens_nested_playlist_entries(mock_ydl_class):
             ]
         }
     )
-    assert get_channel_video_ids("https://www.youtube.com/@nome/videos") == [
+    assert get_channel_video_ids("https://www.youtube.com/@name/videos") == [
         "vid1",
         "vid2",
     ]
@@ -93,14 +93,14 @@ def test_get_channel_video_ids_flattens_nested_playlist_entries(mock_ydl_class):
 def test_get_channel_video_ids_empty_entries_raises(mock_ydl_class):
     mock_ydl_class.return_value = _make_fake_ydl({"entries": []})
     with pytest.raises(ChannelNotFoundError):
-        get_channel_video_ids("https://www.youtube.com/@nome/videos")
+        get_channel_video_ids("https://www.youtube.com/@name/videos")
 
 
 @patch("app.extractor.yt_dlp.YoutubeDL")
 def test_get_channel_video_ids_none_info_raises(mock_ydl_class):
     mock_ydl_class.return_value = _make_fake_ydl(None)
     with pytest.raises(ChannelNotFoundError):
-        get_channel_video_ids("https://www.youtube.com/@nome/videos")
+        get_channel_video_ids("https://www.youtube.com/@name/videos")
 
 
 @patch("app.extractor.yt_dlp.YoutubeDL")
@@ -111,12 +111,12 @@ def test_get_channel_video_ids_download_error_raises(mock_ydl_class):
     fake_ydl.__enter__.return_value = fake_ydl
     fake_ydl.__exit__.return_value = False
     fake_ydl.extract_info.side_effect = yt_dlp.utils.DownloadError(
-        "canal inexistente"
+        "nonexistent channel"
     )
     mock_ydl_class.return_value = fake_ydl
 
     with pytest.raises(ChannelNotFoundError):
-        get_channel_video_ids("https://www.youtube.com/@nome/videos")
+        get_channel_video_ids("https://www.youtube.com/@name/videos")
 
 
 import yt_dlp
@@ -127,11 +127,11 @@ from app.extractor import get_video_details
 @patch("app.extractor.yt_dlp.YoutubeDL")
 def test_get_video_details_success(mock_ydl_class):
     mock_ydl_class.return_value = _make_fake_ydl(
-        {"title": "Título", "description": "Desc", "upload_date": "20240115"}
+        {"title": "Title", "description": "Desc", "upload_date": "20240115"}
     )
     assert get_video_details("vid1") == {
         "id": "vid1",
-        "title": "Título",
+        "title": "Title",
         "description": "Desc",
         "upload_date": "20240115",
         "url": "https://www.youtube.com/watch?v=vid1",
@@ -140,7 +140,7 @@ def test_get_video_details_success(mock_ydl_class):
 
 @patch("app.extractor.yt_dlp.YoutubeDL")
 def test_get_video_details_missing_upload_date_returns_none(mock_ydl_class):
-    mock_ydl_class.return_value = _make_fake_ydl({"title": "Título"})
+    mock_ydl_class.return_value = _make_fake_ydl({"title": "Title"})
     assert get_video_details("vid1") is None
 
 
@@ -152,12 +152,12 @@ def test_get_video_details_retries_then_succeeds(mock_ydl_class, mock_sleep):
     fake_ydl.__exit__.return_value = False
     fake_ydl.extract_info.side_effect = [
         yt_dlp.utils.DownloadError("rate limited"),
-        {"title": "Título", "description": "Desc", "upload_date": "20240115"},
+        {"title": "Title", "description": "Desc", "upload_date": "20240115"},
     ]
     mock_ydl_class.return_value = fake_ydl
 
     details = get_video_details("vid1")
-    assert details["title"] == "Título"
+    assert details["title"] == "Title"
     assert mock_sleep.call_count == 1
 
 
@@ -176,7 +176,7 @@ def test_get_video_details_all_attempts_fail_returns_none(mock_ydl_class, mock_s
 
 from app.extractor import ExtractionResult, extract_source
 
-CHANNEL = "https://www.youtube.com/@nome/videos"
+CHANNEL = "https://www.youtube.com/@name/videos"
 
 
 def _detail(video_id, upload_date="20240101"):
@@ -270,7 +270,7 @@ def test_extract_source_playlist_does_not_break_on_older_video(
 @patch("app.extractor.get_video_details")
 @patch("app.extractor.list_source_videos")
 def test_extract_source_video_ignores_date_range(mock_list, mock_get_details):
-    mock_list.return_value = ("Vídeo", ["v"])
+    mock_list.return_value = ("Video", ["v"])
     mock_get_details.return_value = _detail("v", "20200101")
 
     result = extract_source(
@@ -297,11 +297,11 @@ def test_extract_source_passes_include_transcript_through(mock_list, mock_get_de
 @patch("app.extractor.get_video_details")
 @patch("app.extractor.list_source_videos")
 def test_extract_source_returns_source_title(mock_list, mock_get_details):
-    mock_list.return_value = ("Meu Canal", ["a"])
+    mock_list.return_value = ("My Channel", ["a"])
     mock_get_details.return_value = _detail("a")
 
     result = extract_source(CHANNEL, "channel", None, None, False)
-    assert result.source_title == "Meu Canal"
+    assert result.source_title == "My Channel"
 
 
 def test_classify_playlist_url():
@@ -325,7 +325,7 @@ def test_classify_video_urls(url):
 
 
 @pytest.mark.parametrize(
-    "raw", ["@canal", "canal", "https://www.youtube.com/@canal/videos"]
+    "raw", ["@channel", "channel", "https://www.youtube.com/@channel/videos"]
 )
 def test_classify_channel(raw):
     assert classify_source(raw) == ("channel", normalize_channel_url(raw))
@@ -361,7 +361,7 @@ def test_list_source_videos_playlist_skips_none_entries(mock_ydl_class):
 
 @patch("app.extractor.yt_dlp.YoutubeDL")
 def test_list_source_videos_channel_uses_uploader_as_title(mock_ydl_class):
-    url = "https://www.youtube.com/@nome/videos"
+    url = "https://www.youtube.com/@name/videos"
     mock_ydl_class.return_value = _make_fake_ydl(
         {"uploader": "Up", "title": "Nome - Videos", "entries": [{"id": "a"}]}
     )
@@ -555,14 +555,14 @@ def test_extract_source_playlist_skips_subtitle_fetch_for_out_of_range(
     assert fake.urlopen.call_count == 1
 
 
-# --- Idioma original em vídeos com dublagem automática (várias faixas de áudio) ---
+# --- Original language in automatically dubbed videos (multiple audio tracks) ---
 
 TLANG_URL = "https://www.youtube.com/api/timedtext?lang=ar&kind=asr&tlang=en"
 
 
 def _dubbed_info(**overrides):
-    # Retrato real: `language` aponta para a dublagem ("ar"); o áudio original
-    # é inglês e só aparece na nota do formato de áudio.
+    # Real-world snapshot: `language` points to the dub ("ar"); the original audio
+    # is English and only appears in the audio format note.
     info = {
         "language": "ar",
         "formats": [
@@ -616,3 +616,37 @@ def test_pick_subtitle_track_regional_original_language_matches_base_code():
         "automatic_captions": {},
     }
     assert pick_subtitle_track(info) == ("pt", "manual-pt")
+
+
+@patch("app.extractor.get_video_details")
+@patch("app.extractor.list_source_videos")
+def test_extract_source_reports_skipped_videos_with_links(mock_list, mock_get_details):
+    mock_list.return_value = ("Lista", ["priv", "ok", "priv2"])
+    mock_get_details.side_effect = lambda video_id, **kw: (
+        _detail(video_id) if video_id == "ok" else None
+    )
+
+    result = extract_source("https://www.youtube.com/playlist?list=PL1", "playlist", None, None, False)
+
+    assert [v["id"] for v in result.videos] == ["ok"]
+    assert result.skipped == [
+        {"id": "priv", "url": "https://www.youtube.com/watch?v=priv"},
+        {"id": "priv2", "url": "https://www.youtube.com/watch?v=priv2"},
+    ]
+
+
+@patch("app.extractor.get_video_details")
+@patch("app.extractor.list_source_videos")
+def test_extract_source_out_of_range_videos_are_not_reported_as_skipped(
+    mock_list, mock_get_details
+):
+    mock_list.return_value = ("Lista", ["old", "new"])
+    details = {"old": _detail("old", "20200101"), "new": _detail("new", "20240601")}
+    mock_get_details.side_effect = lambda video_id, **kw: details[video_id]
+
+    result = extract_source(
+        "https://www.youtube.com/playlist?list=PL1", "playlist", "2024-01-01", None, False
+    )
+
+    assert [v["id"] for v in result.videos] == ["new"]
+    assert result.skipped == []

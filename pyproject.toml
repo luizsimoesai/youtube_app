@@ -1,7 +1,7 @@
 [project]
 name = "youtube-app"
 version = "0.1.0"
-description = "Web app para extrair metadados de vídeos de canais do YouTube via yt-dlp"
+description = "Web app to extract video metadata from YouTube channels via yt-dlp"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

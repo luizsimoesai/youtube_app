@@ -26,6 +26,7 @@ class JobRecord:
     processed: int = 0
     total: int = 0
     results: list = field(default_factory=list)
+    skipped: list = field(default_factory=list)
     error_message: Optional[str] = None
     finished_at: Optional[float] = None
 
@@ -87,6 +88,7 @@ class JobStore:
                 on_progress,
             )
             job.results = result.videos
+            job.skipped = result.skipped
             job.source_title = result.source_title
             if job.include_transcript:
                 try:
@@ -96,12 +98,13 @@ class JobStore:
                         job.source_title,
                         job.results,
                         date.today(),
+                        job.skipped,
                     )
                     job.output_dir = str(path)
                 except Exception as exc:
                     job.output_dir = None
                     job.error_message = (
-                        f"Extração concluída, mas falhou ao gravar a pasta de saída: {exc}"
+                        f"Extraction finished, but writing the output folder failed: {exc}"
                     )
             job.status = "done"
         except ChannelNotFoundError as exc:
@@ -109,7 +112,7 @@ class JobStore:
             job.error_message = str(exc)
         except Exception as exc:
             job.status = "error"
-            job.error_message = f"Falha ao extrair vídeos: {exc}"
+            job.error_message = f"Failed to extract videos: {exc}"
         finally:
             job.finished_at = time.time()
 

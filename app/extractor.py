@@ -1,7 +1,7 @@
 import json
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Callable, Optional
 from urllib.parse import parse_qs, urlparse
@@ -35,14 +35,14 @@ def _parse_youtube_url(url: str):
     parsed = urlparse(url)
     hostname = (parsed.hostname or "").lower()
     if hostname not in ALLOWED_YOUTUBE_HOSTS:
-        raise ValueError("Canal deve ser uma URL do YouTube.")
+        raise ValueError("Channel must be a YouTube URL.")
     return parsed
 
 
 def classify_source(raw: str) -> tuple[str, str]:
     raw = raw.strip()
     if not raw:
-        raise ValueError("Entrada não pode ser vazia.")
+        raise ValueError("Input cannot be empty.")
     if not _is_url(raw):
         return "channel", normalize_channel_url(raw)
 
@@ -64,7 +64,7 @@ def classify_source(raw: str) -> tuple[str, str]:
 def normalize_channel_url(raw: str) -> str:
     raw = raw.strip()
     if not raw:
-        raise ValueError("Canal não pode ser vazio.")
+        raise ValueError("Channel cannot be empty.")
 
     if _is_url(raw):
         url = raw.rstrip("/")
@@ -95,7 +95,7 @@ def _extract_video_id(url: str) -> str:
     elif path.startswith("/shorts/"):
         video_id = path[len("/shorts/"):].split("/")[0]
     if not video_id:
-        raise ValueError("URL de vídeo inválida.")
+        raise ValueError("Invalid video URL.")
     return video_id
 
 
@@ -130,17 +130,17 @@ def list_source_videos(url: str, kind: str) -> tuple[str, list[str]]:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(watch_url, download=False)
     except yt_dlp.utils.DownloadError as exc:
-        raise ChannelNotFoundError(f"Não foi possível acessar a fonte: {exc}") from exc
+        raise ChannelNotFoundError(f"Could not access the source: {exc}") from exc
 
     if not info:
-        raise ChannelNotFoundError("Fonte não encontrada ou sem vídeos.")
+        raise ChannelNotFoundError("Source not found or has no videos.")
 
     if kind == "video":
         return info.get("title") or video_id, [video_id]
 
     video_ids = _flatten_entries(info)
     if not video_ids:
-        raise ChannelNotFoundError("Fonte não encontrada ou sem vídeos publicados.")
+        raise ChannelNotFoundError("Source not found or has no published videos.")
 
     if kind == "playlist":
         title = info.get("title")
@@ -154,7 +154,7 @@ def get_channel_video_ids(channel_url: str) -> list[str]:
 
 
 def _json3_url(entries) -> Optional[str]:
-    # Faixas com `tlang=` são traduções automáticas, nunca o idioma original.
+    # Tracks with `tlang=` are automatic translations, never the original language.
     for entry in entries or []:
         if not isinstance(entry, dict) or entry.get("ext") != "json3":
             continue
@@ -165,11 +165,11 @@ def _json3_url(entries) -> Optional[str]:
 
 
 def _original_language(info: dict) -> Optional[str]:
-    """Idioma falado originalmente no vídeo.
+    """Language originally spoken in the video.
 
-    Em vídeos com dublagem automática, `info["language"]` descreve o formato
-    escolhido (pode ser uma dublagem), e há chaves `*-orig` para todo idioma
-    dublado. O sinal confiável é a faixa de áudio marcada como "original".
+    For videos with automatic dubbing, `info["language"]` describes the
+    chosen format (which may be a dub), and there are `*-orig` keys for every
+    dubbed language. The reliable signal is the audio track marked "original".
     """
     for fmt in info.get("formats") or []:
         note = (fmt.get("format_note") or "").lower()
@@ -229,7 +229,7 @@ def fetch_transcript(ydl, info: dict) -> tuple[Optional[str], Optional[str]]:
         return text, lang
     except Exception:
         logging.getLogger(__name__).debug(
-            "Falha ao obter/ler legendas", exc_info=True
+            "Failed to fetch/read subtitles", exc_info=True
         )
         return None, None
 
@@ -252,7 +252,7 @@ def _get_video_details_once(
         info = ydl.extract_info(url, download=False)
         if not info or not info.get("upload_date"):
             return None
-        # Fora do período: não baixa legendas (extract_source descartará o vídeo).
+        # Outside the period: do not download subtitles (extract_source will discard the video).
         wants_transcript = include_transcript and (
             keep is None or keep(info["upload_date"])
         )
@@ -301,6 +301,8 @@ def _parse_date_boundary(date_str: Optional[str]) -> Optional[datetime]:
 class ExtractionResult:
     source_title: str
     videos: list[dict]
+    # Videos in the listing without metadata (private, removed, unavailable).
+    skipped: list[dict] = field(default_factory=list)
 
 
 def extract_source(
@@ -318,6 +320,7 @@ def extract_source(
     title, video_ids = list_source_videos(url, kind)
     total = len(video_ids)
     results: list[dict] = []
+    skipped: list[dict] = []
 
     def in_range(upload_date: str) -> bool:
         video_dt = datetime.strptime(upload_date, "%Y%m%d")
@@ -335,14 +338,17 @@ def extract_source(
             on_progress(index, total)
 
         if not details:
+            skipped.append(
+                {"id": video_id, "url": f"https://www.youtube.com/watch?v={video_id}"}
+            )
             continue
 
         video_dt = datetime.strptime(details["upload_date"], "%Y%m%d")
 
         if start_dt and video_dt < start_dt:
             if kind == "channel":
-                # A listagem do canal é cronológica decrescente: a partir daqui
-                # todos os vídeos restantes são ainda mais antigos.
+                # The channel listing is in reverse chronological order: from here on
+                # all remaining videos are even older.
                 break
             continue
 
@@ -351,4 +357,4 @@ def extract_source(
 
         results.append(details)
 
-    return ExtractionResult(source_title=title, videos=results)
+    return ExtractionResult(source_title=title, videos=results, skipped=skipped)

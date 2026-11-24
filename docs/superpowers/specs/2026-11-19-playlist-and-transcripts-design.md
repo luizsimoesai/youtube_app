@@ -1,105 +1,108 @@
-# Playlists, vídeo único e transcrições — Design
+# Playlists, single videos and transcripts — Design
 
-Data: 2026-11-19 · Estende `2026-07-21-youtube-channel-scraper-webapp-design.md`
+Date: 2026-11-19 · Extends `2026-07-21-youtube-channel-scraper-webapp-design.md`
 
-## Intenção
+## Intent
 
-O usuário quer estudar o conteúdo de vídeos do YouTube. Hoje o app só lista metadados de canais. Passa a aceitar também **playlists** e **vídeos únicos**, e opcionalmente extrai a **transcrição**, gravando tudo numa pasta organizada no disco, pronta para abrir no editor ou em ferramentas de notas.
+The user wants to study the content of YouTube videos. Today the app only lists
+channel metadata. It will also accept **playlists** and **single videos**, and
+optionally extract the **transcript**, writing everything to an organized
+folder on disk, ready to open in an editor or note-taking tools.
 
-## Objetivos
+## Goals
 
-- A mesma caixa de entrada aceita canal, playlist ou vídeo; o tipo é detectado pela URL.
-- Filtro de período vale para canal e playlist.
-- Transcrição opcional (checkbox, desligada por padrão), para vídeo único ou todos os vídeos da playlist/canal.
-- Saída organizada em `outputs/<fonte>_<data>/`.
-- Continua sem API do Google, sem chave e sem custo (só `yt-dlp`).
+- The same input box accepts a channel, playlist or video; the type is detected from the URL.
+- The period filter applies to channels and playlists.
+- Optional transcript (checkbox, off by default), for a single video or all videos of the playlist/channel.
+- Output organized in `outputs/<source>_<date>/`.
+- Still no Google API, no key and no cost (only `yt-dlp`).
 
-## Não objetivos
+## Non-goals
 
-- Timestamps na transcrição (decidido: texto corrido).
-- Tradução de legendas ou transcrição por áudio (Whisper etc.).
-- Download de vídeo.
-- Suporte a deploy remoto (a gravação em disco assume app local).
-- Mexer nos arquivos antigos soltos em `outputs/`.
+- Timestamps in the transcript (decided: running text).
+- Subtitle translation or audio transcription (Whisper etc.).
+- Video download.
+- Remote deployment support (writing to disk assumes a local app).
+- Touching the old loose files in `outputs/`.
 
-## Anti-objetivos
+## Anti-goals
 
-- Alterar o comportamento atual quando a transcrição está desligada (nenhuma pasta é criada, respostas e CSV iguais aos de hoje, salvo campos opcionais novos).
-- Enfraquecer as proteções existentes: validação de host YouTube (SSRF) e neutralização de fórmulas no CSV, que passa a cobrir a transcrição.
+- Changing the current behavior when the transcript is off (no folder is created, responses and CSV identical to today's, except for new optional fields).
+- Weakening the existing protections: YouTube host validation (SSRF) and CSV formula neutralization, which now also covers the transcript.
 
-## Abordagens consideradas
+## Approaches considered
 
-Saída dos arquivos:
-- **A. Gravar em pasta do projeto (escolhida).** Combina com estudo (busca no editor); simples.
-- B. Zip baixado pelo navegador. Mais portátil, mas exige descompactar.
-- C. Ambos. Mais código; pode virar evolução futura.
+File output:
+- **A. Write to a folder in the project (chosen).** Fits studying (search in the editor); simple.
+- B. Zip downloaded by the browser. More portable, but requires unzipping.
+- C. Both. More code; could become a future evolution.
 
-Obtenção da transcrição:
-- **Legendas do próprio `yt-dlp` (escolhida).** Mesma biblioteca, sem custo, reaproveita o `extract_info` que já é feito por vídeo.
-- Biblioteca extra de transcrição: mais uma dependência, mesma fonte de dados.
-- Whisper: custo e tempo altos, fora do escopo.
+Obtaining the transcript:
+- **`yt-dlp`'s own subtitles (chosen).** Same library, no cost, reuses the `extract_info` already done per video.
+- Extra transcript library: one more dependency, same data source.
+- Whisper: high cost and time, out of scope.
 
 ## Design
 
-### Detecção do tipo de entrada
-`normalize_channel_url` vira um classificador que retorna `(kind, url)` com `kind` em `channel | playlist | video`, mantendo a validação de host.
-- Caminho `/playlist` com `list=` → playlist.
-- `watch?v=`, `youtu.be/<id>`, `/shorts/<id>` → vídeo (se a URL tiver `v=` e `list=`, trata como vídeo; decisão minha, é o que o usuário colou).
-- Qualquer outra coisa, `@handle` ou nome → canal, como hoje (anexa `/videos`).
+### Input type detection
+`normalize_channel_url` becomes a classifier that returns `(kind, url)` with `kind` in `channel | playlist | video`, keeping the host validation.
+- `/playlist` path with `list=` → playlist.
+- `watch?v=`, `youtu.be/<id>`, `/shorts/<id>` → video (if the URL has both `v=` and `list=`, it is treated as a video; my decision, it is what the user pasted).
+- Anything else, `@handle` or a name → channel, as today (appends `/videos`).
 
-### Listagem e filtro de período
-- Canal: igual a hoje, incluindo o `break` no primeiro vídeo mais antigo que o início.
-- Playlist: lista via `extract_flat`; **sem `break`** (ordem arbitrária), cada vídeo é filtrado individualmente com `continue`.
-- Vídeo único: lista de um item; o filtro de período é ignorado (decisão minha).
+### Listing and period filter
+- Channel: same as today, including the `break` at the first video older than the start.
+- Playlist: listed via `extract_flat`; **no `break`** (arbitrary order), each video is filtered individually with `continue`.
+- Single video: a one-item list; the period filter is ignored (my decision).
 
-### Transcrição
-No `extract_info` de cada vídeo (já executado para pegar os detalhes), quando `include_transcript` está ligado:
-1. Descobrir o idioma original: campo `language` do vídeo ou chave de `automatic_captions` terminada em `-orig`.
-2. Escolher a legenda **manual** nesse idioma; se não houver, a **automática** no mesmo idioma. Nunca traduzir; inglês permanece inglês.
-3. Baixar o formato `json3` pela própria sessão do `yt-dlp` e converter em texto corrido (junta eventos, remove quebras e duplicações, sem timestamps).
-4. Sem legenda → `transcript_status = "unavailable"`; o vídeo continua no resultado.
+### Transcript
+In each video's `extract_info` (already run to get the details), when `include_transcript` is on:
+1. Find the original language: the video's `language` field or the `automatic_captions` key ending in `-orig`.
+2. Choose the **manual** subtitle in that language; if there is none, the **automatic** one in the same language. Never translate; English stays English.
+3. Download the `json3` format through the `yt-dlp` session itself and convert it into running text (joins events, removes line breaks and duplicates, no timestamps).
+4. No subtitle → `transcript_status = "unavailable"`; the video stays in the result.
 
-Cada item ganha `transcript` (texto ou nulo), `transcript_status` (`ok` | `unavailable`) e `transcript_language`.
+Each item gains `transcript` (text or null), `transcript_status` (`ok` | `unavailable`) and `transcript_language`.
 
-### Pasta de saída
-Gravada pelo worker ao final do job, só quando a transcrição está ligada:
+### Output folder
+Written by the worker at the end of the job, only when the transcript is on:
 ```
-outputs/<nome-da-fonte>_<YYYY-MM-DD>/
-  index.md            lista dos vídeos com links para os arquivos
+outputs/<source-name>_<YYYY-MM-DD>/
+  index.md            list of videos with links to the files
   videos.json
   videos.csv
-  2026-03-14_titulo-do-video_<id>.md   título, data, URL, idioma, descrição, transcrição
+  2026-03-14_video-title_<id>.md   title, date, URL, language, description, transcript
 ```
-- Nome da fonte = título do canal/playlist/vídeo, higienizado (`[a-z0-9-]`, tamanho limitado). Nomes de arquivo higienizados do mesmo jeito (sem `/`, `..`, nada vindo cru do YouTube).
-- Colisão de pasta → sufixo `-2`, `-3`.
-- Raiz configurável pela variável de ambiente `OUTPUTS_DIR` (padrão: `outputs/` do projeto). `outputs/` entra no `.gitignore`.
-- O status do job devolve `output_dir` e a tela mostra o caminho.
+- Source name = title of the channel/playlist/video, sanitized (`[a-z0-9-]`, limited length). File names are sanitized the same way (no `/`, `..`, nothing raw from YouTube).
+- Folder collision → suffix `-2`, `-3`.
+- Root configurable through the `OUTPUTS_DIR` environment variable (default: the project's `outputs/`). `outputs/` goes into `.gitignore`.
+- The job status returns `output_dir` and the screen shows the path.
 
-### API e modelos
-- `ExtractRequest`: mantém `channel` (compatibilidade) e ganha `include_transcript: bool = False`.
-- `VideoItem`: campos opcionais novos acima. O CSV só inclui a coluna `transcript` quando ligada; o neutralizador de fórmulas passa a cobri-la.
-- `JobStatusResponse`: ganha `output_dir` opcional e `source_kind`.
+### API and models
+- `ExtractRequest`: keeps `channel` (compatibility) and gains `include_transcript: bool = False`.
+- `VideoItem`: new optional fields above. The CSV only includes the `transcript` column when on; the formula neutralizer now covers it.
+- `JobStatusResponse`: gains optional `output_dir` and `source_kind`.
 
 ### Interface
-- Rótulo do campo vira "Canal, playlist ou vídeo (URL, @handle ou nome)".
-- Checkbox "Incluir transcrição".
-- A tabela ganha coluna de transcrição (status + prévia); mostra o caminho da pasta no fim.
-- A seção de período fica visível para canal/playlist; para vídeo único o filtro é ignorado e a tela avisa.
+- The field label becomes "Channel, playlist or video (URL, @handle or name)".
+- "Include transcript" checkbox.
+- The table gains a transcript column (status + preview); shows the folder path at the end.
+- The period section stays visible for channel/playlist; for a single video the filter is ignored and the screen says so.
 
-### Erros
-- Playlist privada, inexistente ou vazia → erro claro, como o `ChannelNotFoundError` de hoje.
-- Falha de transcrição de um vídeo não derruba o job: esse vídeo fica `unavailable`.
-- Falha ao gravar arquivos → job termina em erro com mensagem, mas os resultados em memória continuam acessíveis.
+### Errors
+- Private, nonexistent or empty playlist → clear error, like today's `ChannelNotFoundError`.
+- A transcript failure for one video does not bring down the job: that video becomes `unavailable`.
+- Failure to write files → the job ends with an error message, but the in-memory results remain accessible.
 
-## Restrições
+## Constraints
 
-- O limite de um job por vez continua (fila FIFO), por causa do rate-limit do YouTube. Cada vídeo ganha uma requisição extra com transcrição.
-- Resultados em memória expiram em 1 h; a pasta no disco não expira.
+- The one-job-at-a-time limit remains (FIFO queue), because of YouTube rate limiting. Each video gains one extra request with transcript.
+- In-memory results expire in 1 h; the folder on disk does not expire.
 
-## Testes (TDD, `yt_dlp` simulado)
+## Tests (TDD, `yt_dlp` mocked)
 
-Classificação de URL (canal, playlist, vídeo, host inválido), filtro de período em playlist sem `break`, escolha de legenda (manual > automática, idioma original, sem legenda), conversão json3 → texto, higienização de nomes, estrutura da pasta e colisões, CSV com transcrição e fórmulas neutralizadas, e o comportamento inalterado com transcrição desligada.
+URL classification (channel, playlist, video, invalid host), period filter on a playlist without `break`, subtitle choice (manual > automatic, original language, no subtitle), json3 → text conversion, name sanitization, folder structure and collisions, CSV with transcript and neutralized formulas, and unchanged behavior with the transcript off.
 
-## Fica para quem constrói
+## Left to the implementer
 
-Detalhes do formato do `.md` e do `index.md`, limite de tamanho dos nomes, pequena pausa entre requisições de legenda, e como a tela exibe prévias longas.
+Details of the `.md` and `index.md` format, name length limit, a small pause between subtitle requests, and how the screen displays long previews.

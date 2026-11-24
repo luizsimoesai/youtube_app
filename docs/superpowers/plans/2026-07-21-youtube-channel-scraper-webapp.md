@@ -42,7 +42,7 @@ Replace the contents of `pyproject.toml` with:
 [project]
 name = "youtube-app"
 version = "0.1.0"
-description = "Web app para extrair metadados de vídeos de canais do YouTube via yt-dlp"
+description = "Web app to extract video metadata from YouTube channels via yt-dlp"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -88,7 +88,7 @@ from app.models import ExtractRequest, JobStatusResponse, VideoItem
 
 
 def test_extract_request_defaults_dates_to_none():
-    req = ExtractRequest(channel="@nome")
+    req = ExtractRequest(channel="@name")
     assert req.start_date is None
     assert req.end_date is None
 
@@ -186,31 +186,31 @@ from app.extractor import normalize_channel_url
 
 def test_normalize_full_url_with_videos_suffix_unchanged():
     assert (
-        normalize_channel_url("https://www.youtube.com/@nome/videos")
-        == "https://www.youtube.com/@nome/videos"
+        normalize_channel_url("https://www.youtube.com/@name/videos")
+        == "https://www.youtube.com/@name/videos"
     )
 
 
 def test_normalize_full_url_without_suffix_appends_videos():
     assert (
-        normalize_channel_url("https://www.youtube.com/@nome")
-        == "https://www.youtube.com/@nome/videos"
+        normalize_channel_url("https://www.youtube.com/@name")
+        == "https://www.youtube.com/@name/videos"
     )
 
 
 def test_normalize_full_url_with_other_tab_replaces_with_videos():
     assert (
-        normalize_channel_url("https://www.youtube.com/@nome/streams")
-        == "https://www.youtube.com/@nome/videos"
+        normalize_channel_url("https://www.youtube.com/@name/streams")
+        == "https://www.youtube.com/@name/videos"
     )
 
 
 def test_normalize_handle_with_at_builds_url():
-    assert normalize_channel_url("@nome") == "https://www.youtube.com/@nome/videos"
+    assert normalize_channel_url("@name") == "https://www.youtube.com/@name/videos"
 
 
 def test_normalize_bare_name_builds_url():
-    assert normalize_channel_url("nome") == "https://www.youtube.com/@nome/videos"
+    assert normalize_channel_url("name") == "https://www.youtube.com/@name/videos"
 
 
 def test_normalize_blank_raises_value_error():
@@ -240,7 +240,7 @@ YOUTUBE_TAB_SUFFIXES = (
 def normalize_channel_url(raw: str) -> str:
     raw = raw.strip()
     if not raw:
-        raise ValueError("Canal não pode ser vazio.")
+        raise ValueError("Channel cannot be empty.")
 
     if raw.startswith("http://") or raw.startswith("https://"):
         url = raw.rstrip("/")
@@ -301,7 +301,7 @@ def test_get_channel_video_ids_flattens_entries(mock_ydl_class):
     mock_ydl_class.return_value = _make_fake_ydl(
         {"entries": [{"id": "vid1"}, {"id": "vid2"}]}
     )
-    assert get_channel_video_ids("https://www.youtube.com/@nome/videos") == [
+    assert get_channel_video_ids("https://www.youtube.com/@name/videos") == [
         "vid1",
         "vid2",
     ]
@@ -319,7 +319,7 @@ def test_get_channel_video_ids_flattens_nested_playlist_entries(mock_ydl_class):
             ]
         }
     )
-    assert get_channel_video_ids("https://www.youtube.com/@nome/videos") == [
+    assert get_channel_video_ids("https://www.youtube.com/@name/videos") == [
         "vid1",
         "vid2",
     ]
@@ -329,14 +329,14 @@ def test_get_channel_video_ids_flattens_nested_playlist_entries(mock_ydl_class):
 def test_get_channel_video_ids_empty_entries_raises(mock_ydl_class):
     mock_ydl_class.return_value = _make_fake_ydl({"entries": []})
     with pytest.raises(ChannelNotFoundError):
-        get_channel_video_ids("https://www.youtube.com/@nome/videos")
+        get_channel_video_ids("https://www.youtube.com/@name/videos")
 
 
 @patch("app.extractor.yt_dlp.YoutubeDL")
 def test_get_channel_video_ids_none_info_raises(mock_ydl_class):
     mock_ydl_class.return_value = _make_fake_ydl(None)
     with pytest.raises(ChannelNotFoundError):
-        get_channel_video_ids("https://www.youtube.com/@nome/videos")
+        get_channel_video_ids("https://www.youtube.com/@name/videos")
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
@@ -371,11 +371,11 @@ def get_channel_video_ids(channel_url: str) -> list[str]:
             info = ydl.extract_info(channel_url, download=False)
     except yt_dlp.utils.DownloadError as exc:
         raise ChannelNotFoundError(
-            f"Não foi possível acessar o canal: {exc}"
+            f"Could not access the channel: {exc}"
         ) from exc
 
     if not info:
-        raise ChannelNotFoundError("Canal não encontrado ou sem vídeos.")
+        raise ChannelNotFoundError("Channel not found or has no videos.")
 
     video_ids: list[str] = []
     for entry in info.get("entries") or []:
@@ -389,7 +389,7 @@ def get_channel_video_ids(channel_url: str) -> list[str]:
             video_ids.append(entry["id"])
 
     if not video_ids:
-        raise ChannelNotFoundError("Canal não encontrado ou sem vídeos publicados.")
+        raise ChannelNotFoundError("Channel not found or has no published videos.")
 
     return video_ids
 ```
@@ -429,11 +429,11 @@ from app.extractor import get_video_details
 @patch("app.extractor.yt_dlp.YoutubeDL")
 def test_get_video_details_success(mock_ydl_class):
     mock_ydl_class.return_value = _make_fake_ydl(
-        {"title": "Título", "description": "Desc", "upload_date": "20240115"}
+        {"title": "Title", "description": "Desc", "upload_date": "20240115"}
     )
     assert get_video_details("vid1") == {
         "id": "vid1",
-        "title": "Título",
+        "title": "Title",
         "description": "Desc",
         "upload_date": "20240115",
         "url": "https://www.youtube.com/watch?v=vid1",
@@ -442,7 +442,7 @@ def test_get_video_details_success(mock_ydl_class):
 
 @patch("app.extractor.yt_dlp.YoutubeDL")
 def test_get_video_details_missing_upload_date_returns_none(mock_ydl_class):
-    mock_ydl_class.return_value = _make_fake_ydl({"title": "Título"})
+    mock_ydl_class.return_value = _make_fake_ydl({"title": "Title"})
     assert get_video_details("vid1") is None
 
 
@@ -454,12 +454,12 @@ def test_get_video_details_retries_then_succeeds(mock_ydl_class, mock_sleep):
     fake_ydl.__exit__.return_value = False
     fake_ydl.extract_info.side_effect = [
         yt_dlp.utils.DownloadError("rate limited"),
-        {"title": "Título", "description": "Desc", "upload_date": "20240115"},
+        {"title": "Title", "description": "Desc", "upload_date": "20240115"},
     ]
     mock_ydl_class.return_value = fake_ydl
 
     details = get_video_details("vid1")
-    assert details["title"] == "Título"
+    assert details["title"] == "Title"
     assert mock_sleep.call_count == 1
 
 
@@ -594,7 +594,7 @@ def test_extract_channel_filters_by_range_and_stops_at_first_older_video(
 
     progress_calls = []
     results = extract_channel(
-        "https://www.youtube.com/@nome/videos",
+        "https://www.youtube.com/@name/videos",
         start_date="2024-02-01",
         end_date="2024-03-31",
         on_progress=lambda processed, total: progress_calls.append((processed, total)),
@@ -619,7 +619,7 @@ def test_extract_channel_no_date_bounds_returns_everything_with_details(
         "url": video_id,
     }
 
-    results = extract_channel("https://www.youtube.com/@nome/videos", None, None)
+    results = extract_channel("https://www.youtube.com/@name/videos", None, None)
     assert [r["id"] for r in results] == ["a", "b"]
 
 
@@ -637,7 +637,7 @@ def test_extract_channel_skips_videos_where_details_are_none(
         "url": "b",
     }]
 
-    results = extract_channel("https://www.youtube.com/@nome/videos", None, None)
+    results = extract_channel("https://www.youtube.com/@name/videos", None, None)
     assert [r["id"] for r in results] == ["b"]
 ```
 
@@ -688,8 +688,8 @@ def extract_channel(
         video_dt = datetime.strptime(details["upload_date"], "%Y%m%d")
 
         if start_dt and video_dt < start_dt:
-            # A listagem do canal é cronológica decrescente: a partir daqui
-            # todos os vídeos restantes são ainda mais antigos.
+            # The channel listing is in reverse chronological order: from here on
+            # all remaining videos are even older.
             break
 
         if end_dt and video_dt > end_dt:
@@ -738,7 +738,7 @@ from app.jobs import JobRecord, JobStore
 
 def test_create_job_returns_id_with_pending_status():
     store = JobStore(extract_fn=lambda *a, **k: [])
-    job_id = store.create_job("https://www.youtube.com/@nome/videos", None, None)
+    job_id = store.create_job("https://www.youtube.com/@name/videos", None, None)
     job = store.get(job_id)
     assert job is not None
     assert job.status == "pending"
@@ -765,7 +765,7 @@ def test_run_job_success_updates_status_and_results():
         ]
 
     store = JobStore(extract_fn=fake_extract)
-    job_id = store.create_job("https://www.youtube.com/@nome/videos", None, None)
+    job_id = store.create_job("https://www.youtube.com/@name/videos", None, None)
 
     asyncio.run(store._run_job(job_id))
 
@@ -779,16 +779,16 @@ def test_run_job_success_updates_status_and_results():
 
 def test_run_job_channel_not_found_sets_error_status():
     def failing_extract(*args, **kwargs):
-        raise ChannelNotFoundError("Canal não encontrado.")
+        raise ChannelNotFoundError("Channel not found.")
 
     store = JobStore(extract_fn=failing_extract)
-    job_id = store.create_job("https://www.youtube.com/@nome/videos", None, None)
+    job_id = store.create_job("https://www.youtube.com/@name/videos", None, None)
 
     asyncio.run(store._run_job(job_id))
 
     job = store.get(job_id)
     assert job.status == "error"
-    assert job.error_message == "Canal não encontrado."
+    assert job.error_message == "Channel not found."
 
 
 def test_run_job_unexpected_exception_sets_error_status():
@@ -796,7 +796,7 @@ def test_run_job_unexpected_exception_sets_error_status():
         raise RuntimeError("boom")
 
     store = JobStore(extract_fn=failing_extract)
-    job_id = store.create_job("https://www.youtube.com/@nome/videos", None, None)
+    job_id = store.create_job("https://www.youtube.com/@name/videos", None, None)
 
     asyncio.run(store._run_job(job_id))
 
@@ -910,7 +910,7 @@ class JobStore:
             job.error_message = str(exc)
         except Exception as exc:
             job.status = "error"
-            job.error_message = f"Falha ao extrair vídeos do canal: {exc}"
+            job.error_message = f"Failed to extract channel videos: {exc}"
         finally:
             job.finished_at = time.time()
 
@@ -977,7 +977,7 @@ def fake_extract_success(channel_url, start_date, end_date, on_progress):
         {
             "id": "abc123",
             "title": "Video 1",
-            "description": "Descrição de teste",
+            "description": "Test description",
             "upload_date": "20240115",
             "url": "https://www.youtube.com/watch?v=abc123",
         }
@@ -991,7 +991,7 @@ def _wait_for_status(client, job_id, target_status, timeout=5.0):
         if response.json()["status"] == target_status:
             return response.json()
         time.sleep(0.1)
-    raise AssertionError(f"job {job_id} não chegou a '{target_status}' a tempo")
+    raise AssertionError(f"job {job_id} did not reach '{target_status}' in time")
 
 
 def test_extract_flow_end_to_end():
@@ -999,7 +999,7 @@ def test_extract_flow_end_to_end():
     with TestClient(app) as client:
         response = client.post(
             "/api/extract",
-            json={"channel": "@algumcanal", "start_date": None, "end_date": None},
+            json={"channel": "@somechannel", "start_date": None, "end_date": None},
         )
         assert response.status_code == 200
         job_id = response.json()["job_id"]
@@ -1023,19 +1023,19 @@ def test_extract_invalid_channel_returns_422():
 def test_extract_channel_not_found_surfaces_as_error_status():
     def failing_extract(channel_url, start_date, end_date, on_progress):
         raise ChannelNotFoundError(
-            "Canal não encontrado. Verifique o nome/handle e tente novamente."
+            "Channel not found. Check the name/handle and try again."
         )
 
     job_store._extract_fn = failing_extract
     with TestClient(app) as client:
         response = client.post(
             "/api/extract",
-            json={"channel": "@canalinexistente", "start_date": None, "end_date": None},
+            json={"channel": "@nonexistentchannel", "start_date": None, "end_date": None},
         )
         job_id = response.json()["job_id"]
 
         status = _wait_for_status(client, job_id, "error")
-        assert "não encontrado" in status["error_message"]
+        assert "not found" in status["error_message"]
 
 
 def test_status_unknown_job_returns_404():
@@ -1053,7 +1053,7 @@ def test_results_unknown_job_returns_404():
 def test_results_job_not_done_returns_409():
     job_store._jobs["pending-job"] = JobRecord(
         job_id="pending-job",
-        channel_url="https://www.youtube.com/@nome/videos",
+        channel_url="https://www.youtube.com/@name/videos",
         start_date=None,
         end_date=None,
         status="pending",
@@ -1066,7 +1066,7 @@ def test_results_job_not_done_returns_409():
 def test_export_json_and_csv():
     job_store._jobs["done-job"] = JobRecord(
         job_id="done-job",
-        channel_url="https://www.youtube.com/@nome/videos",
+        channel_url="https://www.youtube.com/@name/videos",
         start_date=None,
         end_date=None,
         status="done",
@@ -1095,7 +1095,7 @@ def test_export_json_and_csv():
 def test_export_invalid_format_returns_422():
     job_store._jobs["done-job-2"] = JobRecord(
         job_id="done-job-2",
-        channel_url="https://www.youtube.com/@nome/videos",
+        channel_url="https://www.youtube.com/@name/videos",
         start_date=None,
         end_date=None,
         status="done",
@@ -1174,7 +1174,7 @@ async def extract(request: ExtractRequest) -> ExtractResponse:
 async def status(job_id: str) -> JobStatusResponse:
     job = job_store.get(job_id)
     if job is None:
-        raise HTTPException(status_code=404, detail="Job não encontrado ou expirado.")
+        raise HTTPException(status_code=404, detail="Job not found or expired.")
     return JobStatusResponse(
         status=job.status,
         processed=job.processed,
@@ -1187,10 +1187,10 @@ async def status(job_id: str) -> JobStatusResponse:
 async def results(job_id: str) -> list[dict]:
     job = job_store.get(job_id)
     if job is None:
-        raise HTTPException(status_code=404, detail="Job não encontrado ou expirado.")
+        raise HTTPException(status_code=404, detail="Job not found or expired.")
     if job.status != "done":
         raise HTTPException(
-            status_code=409, detail=f"Job ainda não concluído (status: {job.status})."
+            status_code=409, detail=f"Job not finished yet (status: {job.status})."
         )
     return job.results
 
@@ -1199,10 +1199,10 @@ async def results(job_id: str) -> list[dict]:
 async def export(job_id: str, format: str = "json"):
     job = job_store.get(job_id)
     if job is None:
-        raise HTTPException(status_code=404, detail="Job não encontrado ou expirado.")
+        raise HTTPException(status_code=404, detail="Job not found or expired.")
     if job.status != "done":
         raise HTTPException(
-            status_code=409, detail=f"Job ainda não concluído (status: {job.status})."
+            status_code=409, detail=f"Job not finished yet (status: {job.status})."
         )
 
     if format == "csv":
@@ -1222,7 +1222,7 @@ async def export(job_id: str, format: str = "json"):
             headers={"Content-Disposition": f"attachment; filename=videos_{job_id}.json"},
         )
 
-    raise HTTPException(status_code=422, detail="Formato inválido. Use 'json' ou 'csv'.")
+    raise HTTPException(status_code=422, detail="Invalid format. Use 'json' or 'csv'.")
 ```
 
 - [ ] **Step 4: Run tests to verify they pass**
@@ -1269,33 +1269,33 @@ git commit -m "feat: expose extract/status/results/export API endpoints"
 <body>
     <main class="container">
         <h1>YouTube Channel Scraper</h1>
-        <p class="subtitle">Extraia títulos, descrições e datas de vídeos de um canal, sem usar a API oficial.</p>
+        <p class="subtitle">Extract titles, descriptions and dates of a channel's videos, without using the official API.</p>
 
         <form id="extract-form">
-            <label for="channel">Canal (URL, @handle ou nome)</label>
-            <input type="text" id="channel" name="channel" placeholder="@nomedocanal" required />
+            <label for="channel">Channel (URL, @handle or name)</label>
+            <input type="text" id="channel" name="channel" placeholder="@channelname" required />
 
             <fieldset>
-                <legend>Período</legend>
+                <legend>Period</legend>
                 <div class="presets" id="presets">
-                    <button type="button" data-preset="7">Última semana</button>
-                    <button type="button" data-preset="30">Último mês</button>
-                    <button type="button" data-preset="90">Últimos 3 meses</button>
-                    <button type="button" data-preset="180">Últimos 6 meses</button>
-                    <button type="button" data-preset="year">Este ano</button>
-                    <button type="button" data-preset="all" class="active">Todo o período</button>
-                    <button type="button" data-preset="custom">Personalizado</button>
+                    <button type="button" data-preset="7">Last week</button>
+                    <button type="button" data-preset="30">Last month</button>
+                    <button type="button" data-preset="90">Last 3 months</button>
+                    <button type="button" data-preset="180">Last 6 months</button>
+                    <button type="button" data-preset="year">This year</button>
+                    <button type="button" data-preset="all" class="active">All time</button>
+                    <button type="button" data-preset="custom">Custom</button>
                 </div>
 
                 <div class="custom-dates" id="custom-dates" hidden>
-                    <label for="start-date">Início</label>
+                    <label for="start-date">Start</label>
                     <input type="date" id="start-date" name="start-date" />
-                    <label for="end-date">Fim</label>
+                    <label for="end-date">End</label>
                     <input type="date" id="end-date" name="end-date" />
                 </div>
             </fieldset>
 
-            <button type="submit" id="submit-button">Buscar vídeos</button>
+            <button type="submit" id="submit-button">Fetch videos</button>
         </form>
 
         <section id="error-banner" class="error-banner" hidden></section>
@@ -1307,16 +1307,16 @@ git commit -m "feat: expose extract/status/results/export API endpoints"
 
         <section id="results-section" hidden>
             <div class="export-buttons">
-                <a id="export-json" href="#" download>Exportar JSON</a>
-                <a id="export-csv" href="#" download>Exportar CSV</a>
+                <a id="export-json" href="#" download>Export JSON</a>
+                <a id="export-csv" href="#" download>Export CSV</a>
             </div>
-            <p id="empty-message" hidden>Nenhum vídeo encontrado nesse período.</p>
+            <p id="empty-message" hidden>No videos found in this period.</p>
             <table id="results-table">
                 <thead>
                     <tr>
-                        <th>Título</th>
+                        <th>Title</th>
                         <th>Data</th>
-                        <th>Descrição</th>
+                        <th>Description</th>
                         <th>Link</th>
                     </tr>
                 </thead>
@@ -1415,11 +1415,11 @@ function buildDescriptionCell(description) {
         const toggle = document.createElement("button");
         toggle.type = "button";
         toggle.className = "toggle-description";
-        toggle.textContent = "ver mais";
+        toggle.textContent = "show more";
         toggle.addEventListener("click", () => {
             expanded = !expanded;
             textSpan.textContent = expanded ? description : short;
-            toggle.textContent = expanded ? "ver menos" : "ver mais";
+            toggle.textContent = expanded ? "show less" : "show more";
         });
         cell.appendChild(document.createTextNode(" "));
         cell.appendChild(toggle);
@@ -1448,7 +1448,7 @@ function renderResults(videos) {
         link.href = video.url;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
-        link.textContent = "Assistir";
+        link.textContent = "Watch";
         linkCell.appendChild(link);
 
         row.append(titleCell, dateCell, descCell, linkCell);
@@ -1461,11 +1461,11 @@ async function pollStatus(jobId) {
         const response = await fetch(`/api/status/${jobId}`);
         if (!response.ok) {
             const body = await response.json().catch(() => ({}));
-            throw new Error(body.detail || "Falha ao consultar status do job.");
+            throw new Error(body.detail || "Failed to fetch job status.");
         }
         const data = await response.json();
 
-        progressText.textContent = `${data.processed} de ${data.total || "?"} vídeos processados`;
+        progressText.textContent = `${data.processed} of ${data.total || "?"} videos processed`;
         progressBar.max = data.total || 1;
         progressBar.value = data.processed;
 
@@ -1475,7 +1475,7 @@ async function pollStatus(jobId) {
         } else if (data.status === "error") {
             clearInterval(pollTimer);
             progressSection.hidden = true;
-            showError(data.error_message || "Falha ao processar o canal.");
+            showError(data.error_message || "Failed to process the channel.");
             submitButton.disabled = false;
         }
     } catch (err) {
@@ -1491,7 +1491,7 @@ async function loadResults(jobId) {
         const response = await fetch(`/api/results/${jobId}`);
         if (!response.ok) {
             const body = await response.json().catch(() => ({}));
-            throw new Error(body.detail || "Falha ao carregar resultados.");
+            throw new Error(body.detail || "Failed to load results.");
         }
         const videos = await response.json();
 
@@ -1535,7 +1535,7 @@ form.addEventListener("submit", async (event) => {
 
         if (!response.ok) {
             const body = await response.json().catch(() => ({}));
-            throw new Error(body.detail || "Falha ao iniciar a extração.");
+            throw new Error(body.detail || "Failed to start the extraction.");
         }
 
         const { job_id: jobId } = await response.json();
@@ -1756,23 +1756,23 @@ git commit -m "feat: add vanilla HTML/CSS/JS frontend for extraction and results
 ```markdown
 # YouTube Channel Scraper
 
-Aplicação web para extrair títulos, descrições e datas de publicação de vídeos
-de um canal do YouTube dentro de um período escolhido, usando `yt-dlp` (sem
-depender da YouTube Data API oficial).
+Web application to extract titles, descriptions and publication dates of the
+videos of a YouTube channel within a chosen period, using `yt-dlp` (without
+depending on the official YouTube Data API).
 
-## Requisitos
+## Requirements
 
 - Python 3.12+
 
-## Instalação
+## Installation
 
-Com `uv` (recomendado, já usado neste projeto):
+With `uv` (recommended, already used in this project):
 
 \`\`\`bash
 uv sync
 \`\`\`
 
-Ou com pip puro:
+Or with plain pip:
 
 \`\`\`bash
 python -m venv .venv
@@ -1780,33 +1780,33 @@ source .venv/bin/activate
 pip install -r requirements.txt
 \`\`\`
 
-## Executando
+## Running
 
 \`\`\`bash
 uvicorn app.main:app --reload
 \`\`\`
 
-Acesse http://127.0.0.1:8000 no navegador.
+Open http://127.0.0.1:8000 in your browser.
 
-## Uso
+## Usage
 
-1. Informe o canal (URL completa, `@handle` ou nome sem `@`).
-2. Escolha um atalho de período ou "Personalizado" com datas específicas.
-3. Clique em "Buscar vídeos" e acompanhe o progresso.
-4. Ao concluir, veja a lista de vídeos e exporte em JSON ou CSV.
+1. Enter the channel (full URL, `@handle`, or a name without `@`).
+2. Choose a period shortcut or "Custom" with specific dates.
+3. Click "Fetch videos" and follow the progress.
+4. When it finishes, review the video list and export it as JSON or CSV.
 
-## Rodando os testes
+## Running the tests
 
 \`\`\`bash
 uv run pytest
 \`\`\`
 
-## Limitações conhecidas
+## Known limitations
 
-- Resultados ficam apenas em memória e expiram 1 hora após a conclusão do job.
-- Apenas uma extração roda por vez (fila FIFO) para reduzir risco de
-  rate-limiting do YouTube.
-- Não baixa vídeos — apenas metadados (título, descrição, data, URL).
+- Results are kept only in memory and expire 1 hour after the job finishes.
+- Only one extraction runs at a time (FIFO queue) to reduce the risk of
+  YouTube rate limiting.
+- It does not download videos — only metadata (title, description, date, URL).
 ```
 
 - [ ] **Step 2: Run the full automated test suite one last time**
@@ -1817,10 +1817,10 @@ Expected: all tests pass (36 tests across the four test files).
 - [ ] **Step 3: Manual end-to-end smoke test (requires network access to YouTube)**
 
 Run: `uv run uvicorn app.main:app --reload` and in a browser open `http://127.0.0.1:8000`.
-- Enter a real, small, public channel handle (e.g. `@nomedeumcanalreal`), pick "Último mês", click "Buscar vídeos".
-- Confirm the progress counter updates, then a results table appears (or the "nenhum vídeo encontrado" message if the channel had no uploads that month).
-- Click "Exportar JSON" and "Exportar CSV" and confirm both download a valid file with the expected videos.
-- Enter an obviously invalid channel (e.g. `@este-canal-nao-existe-123456789`) and confirm a friendly error banner appears instead of a blank page or unhandled 500.
+- Enter a real, small, public channel handle (e.g. `@arealchannelname`), pick "Last month", click "Fetch videos".
+- Confirm the progress counter updates, then a results table appears (or the "no videos found" message if the channel had no uploads that month).
+- Click "Export JSON" and "Export CSV" and confirm both download a valid file with the expected videos.
+- Enter an obviously invalid channel (e.g. `@this-channel-does-not-exist-123456789`) and confirm a friendly error banner appears instead of a blank page or unhandled 500.
 
 - [ ] **Step 4: Commit**
 

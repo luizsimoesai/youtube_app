@@ -1,172 +1,175 @@
 # YouTube Channel Scraper — Web App
 
-Data: 2026-07-21
-Status: Aprovado
+Date: 2026-07-21
+Status: Approved
 
-## Objetivo
+## Goal
 
-Construir uma aplicação web em Python que extrai título, descrição e data de
-publicação de vídeos de um canal do YouTube dentro de um período escolhido
-pelo usuário, sem usar a YouTube Data API oficial — usando `yt-dlp`, com a
-mesma lógica do script de referência `youtube_channel_scraper.py`, adaptada
-para rodar como backend web com FastAPI + frontend estático simples.
+Build a Python web application that extracts the title, description and
+publication date of the videos of a YouTube channel within a period chosen by
+the user, without using the official YouTube Data API — using `yt-dlp`, with
+the same logic as the reference script `youtube_channel_scraper.py`, adapted to
+run as a web backend with FastAPI + a simple static frontend.
 
-## Escopo
+## Scope
 
-**Dentro do escopo:**
-- Formulário web para informar canal (URL completa, `@handle`, ou handle sem `@`)
-  e período (atalhos rápidos ou datas customizadas).
-- Extração em background, com progresso consultável via polling.
-- Exibição dos resultados em tabela, com descrição truncada/expansível.
-- Exportação dos resultados em JSON e CSV.
-- Tratamento amigável de canal inválido, canal sem vídeos no período, e
-  rate-limiting do YouTube (retry simples).
+**In scope:**
+- Web form to enter the channel (full URL, `@handle`, or handle without `@`)
+  and the period (quick shortcuts or custom dates).
+- Background extraction, with progress available through polling.
+- Results displayed in a table, with a truncated/expandable description.
+- Export of the results as JSON and CSV.
+- Friendly handling of an invalid channel, a channel with no videos in the
+  period, and YouTube rate limiting (simple retry).
 
-**Fora do escopo (explícito no pedido original):**
-- Autenticação de usuários.
-- Banco de dados persistente (resultados só em memória, com expiração por tempo).
-- Download dos vídeos em si (apenas metadados).
+**Out of scope (explicit in the original request):**
+- User authentication.
+- Persistent database (results only in memory, with time-based expiration).
+- Downloading the videos themselves (metadata only).
 
-## Arquitetura
+## Architecture
 
-### Estrutura de projeto
+### Project structure
 
 ```
 app/
-  main.py          # FastAPI app, rotas, serve static/ e template inicial
-  extractor.py     # lógica de scraping baseada no script de referência
-  jobs.py          # job store em memória, fila de execução, TTL sweep
-  models.py        # schemas Pydantic (request/response)
+  main.py          # FastAPI app, routes, serves static/ and the initial template
+  extractor.py     # scraping logic based on the reference script
+  jobs.py          # in-memory job store, execution queue, TTL sweep
+  models.py        # Pydantic schemas (request/response)
   static/
     index.html
     app.js
     style.css
-requirements.txt    # dependências para uso com pip puro
-README.md           # instruções de instalação/execução
+requirements.txt    # dependencies for plain pip usage
+README.md           # install/run instructions
 ```
 
-O `pyproject.toml` já existente (criado via `uv init`) é atualizado com as
-dependências reais do projeto (fastapi, uvicorn, yt-dlp, jinja2, python-multipart
-se necessário). O `main.py` da raiz deixa de ser usado — o entrypoint passa a
-ser `app/main.py`, rodado via `uvicorn app.main:app --reload`. `requirements.txt`
-é gerado/mantido em paralelo para quem preferir pip puro, sem uv.
+The existing `pyproject.toml` (created via `uv init`) is updated with the real
+project dependencies (fastapi, uvicorn, yt-dlp, jinja2, python-multipart if
+needed). The root `main.py` is no longer used — the entrypoint becomes
+`app/main.py`, run via `uvicorn app.main:app --reload`. `requirements.txt` is
+generated/maintained in parallel for those who prefer plain pip, without uv.
 
-### Normalização do canal
+### Channel normalization
 
-Dada a entrada do usuário (URL completa, `@handle`, ou nome sem `@`), a função
-de normalização em `extractor.py` produz sempre uma URL da aba `/videos`:
-- Se já é uma URL `youtube.com/...`: garante que termina em `/videos` (adiciona
-  se faltar, remove sufixos como `/streams`, `/shorts` substituindo por `/videos`).
-- Se começa com `@`: monta `https://www.youtube.com/@handle/videos`.
-- Se é só um nome sem `@`: assume que é um handle e monta
-  `https://www.youtube.com/@nome/videos`.
+Given the user's input (full URL, `@handle`, or a name without `@`), the
+normalization function in `extractor.py` always produces a URL for the
+`/videos` tab:
+- If it is already a `youtube.com/...` URL: ensures it ends in `/videos` (adds
+  it if missing, replaces suffixes such as `/streams`, `/shorts` with `/videos`).
+- If it starts with `@`: builds `https://www.youtube.com/@handle/videos`.
+- If it is just a name without `@`: assumes it is a handle and builds
+  `https://www.youtube.com/@name/videos`.
 
-### Fila de jobs e execução em background
+### Job queue and background execution
 
-- Um único worker assíncrono (task criada no startup do FastAPI) consome uma
-  `asyncio.Queue` de jobs. Apenas **um job roda por vez** (decisão explícita,
-  para reduzir risco de rate-limit do YouTube); jobs extras aguardam na fila
-  com status `pending`.
-- `POST /api/extract` cria o registro do job (status `pending`), enfileira e
-  retorna o `job_id` imediatamente — não bloqueia a requisição.
-- O worker processa jobs em ordem FIFO, atualizando o registro para `running`
-  ao começar.
-- Todas as chamadas ao `yt-dlp` (bloqueantes por natureza) rodam via
-  `asyncio.to_thread(...)` dentro do worker, para nunca travar o event loop
-  nem as rotas de status/polling durante a extração.
+- A single async worker (task created on FastAPI startup) consumes an
+  `asyncio.Queue` of jobs. Only **one job runs at a time** (explicit decision,
+  to reduce the risk of YouTube rate limiting); extra jobs wait in the queue
+  with status `pending`.
+- `POST /api/extract` creates the job record (status `pending`), enqueues it
+  and returns the `job_id` immediately — it does not block the request.
+- The worker processes jobs in FIFO order, updating the record to `running`
+  when it starts.
+- All `yt-dlp` calls (blocking by nature) run via `asyncio.to_thread(...)`
+  inside the worker, so they never freeze the event loop or the
+  status/polling routes during extraction.
 
-### Lógica de extração (`extractor.py`)
+### Extraction logic (`extractor.py`)
 
-Baseada diretamente no script de referência:
-1. `get_channel_video_ids(channel_url)`: lista rápida via
-   `extract_flat="in_playlist"` — retorna todos os IDs de vídeo do canal (e o
-   total, usado como "total estimado" no progresso). Erros aqui (canal não
-   encontrado, sem entradas) resultam em job `error` com mensagem amigável.
-2. Para cada vídeo, na ordem retornada pelo YouTube (cronológica decrescente):
-   - `get_video_details(video_id)`: extrai título, descrição, `upload_date`.
-   - **Otimização segura:** como a listagem já vem do mais novo para o mais
-     velho, ao encontrar o primeiro vídeo com `upload_date < start_date`, o
-     loop para de processar os vídeos restantes (eles serão todos mais antigos
-     ainda). Isso não compromete corretude — não há salto de vídeos dentro do
-     período, apenas corte antecipado da cauda antiga.
-   - Vídeos com `upload_date > end_date` são pulados (mas o loop continua,
-     pois pode haver vídeos fixados fora de ordem no topo).
-   - Vídeos dentro do período são acumulados no resultado.
-   - Progresso (`processed`/`total`) é atualizado a cada vídeo processado.
-3. **Retry:** cada chamada de `get_video_details` tenta até 2 vezes (1 retry)
-   com backoff de 2s em exceções do `yt-dlp` (timeouts, erros de rede,
-   possível rate-limit). Se as 2 tentativas falharem, aquele vídeo específico
-   é pulado (log interno) e a extração continua — não derruba o job inteiro.
+Based directly on the reference script:
+1. `get_channel_video_ids(channel_url)`: fast listing via
+   `extract_flat="in_playlist"` — returns all video IDs of the channel (and the
+   total, used as the "estimated total" in the progress). Errors here (channel
+   not found, no entries) result in an `error` job with a friendly message.
+2. For each video, in the order returned by YouTube (reverse chronological):
+   - `get_video_details(video_id)`: extracts title, description, `upload_date`.
+   - **Safe optimization:** since the listing comes from newest to oldest, upon
+     finding the first video with `upload_date < start_date`, the loop stops
+     processing the remaining videos (they will all be even older). This does
+     not compromise correctness — no video inside the period is skipped, only
+     the old tail is cut early.
+   - Videos with `upload_date > end_date` are skipped (but the loop continues,
+     since there may be pinned videos out of order at the top).
+   - Videos inside the period are accumulated in the result.
+   - Progress (`processed`/`total`) is updated after each processed video.
+3. **Retry:** each `get_video_details` call tries up to 2 times (1 retry)
+   with a 2s backoff on `yt-dlp` exceptions (timeouts, network errors,
+   possible rate limiting). If both attempts fail, that specific video is
+   skipped (internal log) and the extraction continues — it does not bring
+   down the whole job.
 
-### Job store e expiração
+### Job store and expiration
 
-- Dict em memória: `job_id -> JobRecord` (status, processed, total, results,
+- In-memory dict: `job_id -> JobRecord` (status, processed, total, results,
   error_message, created_at, finished_at).
-- Status possíveis: `pending`, `running`, `done`, `error`.
-- TTL de **1 hora a partir da conclusão** (`done` ou `error`). Uma tarefa
-  periódica (a cada poucos minutos) percorre o dict e remove jobs expirados.
-  Jobs em `pending`/`running` nunca expiram no meio da execução.
-- Acesso a um `job_id` que expirou ou nunca existiu retorna 404 com mensagem
-  clara ("job não encontrado ou expirado").
+- Possible statuses: `pending`, `running`, `done`, `error`.
+- TTL of **1 hour from completion** (`done` or `error`). A periodic task (every
+  few minutes) walks the dict and removes expired jobs. Jobs in
+  `pending`/`running` never expire mid-execution.
+- Accessing a `job_id` that expired or never existed returns 404 with a clear
+  message ("job not found or expired").
 
 ### API
 
 - `POST /api/extract`
   - Request: `{ channel: str, start_date: str | null, end_date: str | null, preset: str | null }`
-    (o frontend traduz os atalhos rápidos — "última semana", "último mês" etc.
-    — em `start_date`/`end_date` absolutos antes de enviar; "todo o período"
-    envia ambos como `null`.)
-  - Response: `{ job_id: str }` (imediato, sem bloquear).
+    (the frontend translates the quick shortcuts — "last week", "last month",
+    etc. — into absolute `start_date`/`end_date` before sending; "all time"
+    sends both as `null`.)
+  - Response: `{ job_id: str }` (immediate, non-blocking).
 - `GET /api/status/{job_id}`
   - Response: `{ status, processed, total, error_message }`.
 - `GET /api/results/{job_id}`
-  - Response: lista de vídeos já filtrados: `{ id, title, description, upload_date, url }[]`.
-  - Se `status != done`, retorna 409 com mensagem indicando que o job ainda
-    não terminou.
+  - Response: list of already filtered videos: `{ id, title, description, upload_date, url }[]`.
+  - If `status != done`, returns 409 with a message saying the job has not
+    finished yet.
 - `GET /api/export/{job_id}?format=json|csv`
-  - Retorna arquivo para download (`Content-Disposition: attachment`).
-  - 409 se o job não estiver `done`; 404 se não existir/expirou.
+  - Returns a file for download (`Content-Disposition: attachment`).
+  - 409 if the job is not `done`; 404 if it does not exist/expired.
 
 ### Frontend
 
-- `index.html` (servido via Jinja2 ou estático simples) com:
-  - Campo de texto para o canal.
-  - Atalhos rápidos (botões): Última semana, Último mês, Últimos 3 meses,
-    Últimos 6 meses, Este ano, Todo o período.
-  - Toggle "Personalizado" que habilita dois `<input type="date">`.
-  - Botão "Buscar vídeos".
+- `index.html` (served via Jinja2 or plain static) with:
+  - Text field for the channel.
+  - Quick shortcuts (buttons): Last week, Last month, Last 3 months,
+    Last 6 months, This year, All time.
+  - "Custom" toggle that enables two `<input type="date">`.
+  - "Fetch videos" button.
 - `app.js`:
-  - Calcula datas absolutas para os atalhos rápidos no client-side.
-  - `POST /api/extract`, recebe `job_id`.
-  - Faz polling em `GET /api/status/{job_id}` a cada ~1.5s, atualizando uma
-    barra/contador "X de Y vídeos processados".
-  - Ao `status == done`, busca `GET /api/results/{job_id}` e renderiza tabela
-    (Título, Data, Descrição truncada com toggle "ver mais"/"ver menos"
-    client-side, Link).
-  - Botões "Exportar JSON"/"Exportar CSV" apontam para
-    `/api/export/{job_id}?format=...` via link de download direto.
-  - Em `status == error`, ou em falhas de rede/HTTP, mostra banner de erro
-    com a mensagem amigável (sem tela em branco).
-- `style.css`: estilização simples, sem framework.
+  - Computes absolute dates for the quick shortcuts on the client side.
+  - `POST /api/extract`, receives `job_id`.
+  - Polls `GET /api/status/{job_id}` every ~1.5s, updating a bar/counter
+    "X of Y videos processed".
+  - On `status == done`, fetches `GET /api/results/{job_id}` and renders the
+    table (Title, Date, truncated Description with a client-side
+    "show more"/"show less" toggle, Link).
+  - "Export JSON"/"Export CSV" buttons point to
+    `/api/export/{job_id}?format=...` as a direct download link.
+  - On `status == error`, or on network/HTTP failures, shows an error banner
+    with the friendly message (no blank screen).
+- `style.css`: simple styling, no framework.
 
-## Tratamento de erros
+## Error handling
 
-- Canal inválido/inexistente: erro do `yt-dlp` na listagem inicial é
-  capturado, job vai para `error` com mensagem tipo "Canal não encontrado.
-  Verifique o nome/handle e tente novamente."
-- Sem vídeos no período: job termina `done` com lista vazia; frontend mostra
-  mensagem "Nenhum vídeo encontrado nesse período." em vez de tabela vazia.
-- Rate limiting do YouTube: retry (2 tentativas, backoff 2s) por vídeo; se
-  persistir globalmente (ex: listagem inicial falha por rate-limit), mensagem
-  clara sugerindo tentar novamente mais tarde.
-- Nenhuma exceção não tratada deve chegar a um 500 genérico nas rotas —
-  handlers específicos traduzem erros esperados em respostas JSON com
-  mensagem e status HTTP apropriado (404/409/422).
+- Invalid/nonexistent channel: the `yt-dlp` error in the initial listing is
+  caught, and the job goes to `error` with a message like "Channel not found.
+  Check the name/handle and try again."
+- No videos in the period: the job finishes `done` with an empty list; the
+  frontend shows the message "No videos found in this period." instead of an
+  empty table.
+- YouTube rate limiting: retry (2 attempts, 2s backoff) per video; if it
+  persists globally (e.g. the initial listing fails due to rate limiting), a
+  clear message suggests trying again later.
+- No unhandled exception should reach a generic 500 in the routes — specific
+  handlers translate expected errors into JSON responses with a message and
+  an appropriate HTTP status (404/409/422).
 
-## Fora de escopo / não implementado agora
+## Out of scope / not implemented now
 
-- Autenticação de usuários.
-- Banco de dados persistente.
-- Download dos vídeos (apenas metadados: título, descrição, data, URL).
-- Concorrência de múltiplos jobs simultâneos (fila serializada, 1 por vez).
-- Server-Sent Events (polling escolhido por simplicidade).
+- User authentication.
+- Persistent database.
+- Downloading the videos (metadata only: title, description, date, URL).
+- Concurrency of multiple simultaneous jobs (serialized queue, 1 at a time).
+- Server-Sent Events (polling chosen for simplicity).

@@ -7,7 +7,7 @@ from app.jobs import JobRecord, JobStore
 
 def test_create_job_returns_id_with_pending_status():
     store = JobStore(extract_fn=lambda *a, **k: ExtractionResult('', []))
-    job_id = store.create_job("https://www.youtube.com/@nome/videos", "channel", None, None)
+    job_id = store.create_job("https://www.youtube.com/@name/videos", "channel", None, None)
     job = store.get(job_id)
     assert job is not None
     assert job.status == "pending"
@@ -37,7 +37,7 @@ def test_run_job_success_updates_status_and_results():
         )
 
     store = JobStore(extract_fn=fake_extract)
-    job_id = store.create_job("https://www.youtube.com/@nome/videos", "channel", None, None)
+    job_id = store.create_job("https://www.youtube.com/@name/videos", "channel", None, None)
 
     asyncio.run(store._run_job(job_id))
 
@@ -52,16 +52,16 @@ def test_run_job_success_updates_status_and_results():
 
 def test_run_job_channel_not_found_sets_error_status():
     def failing_extract(*args, **kwargs):
-        raise ChannelNotFoundError("Canal não encontrado.")
+        raise ChannelNotFoundError("Channel not found.")
 
     store = JobStore(extract_fn=failing_extract)
-    job_id = store.create_job("https://www.youtube.com/@nome/videos", "channel", None, None)
+    job_id = store.create_job("https://www.youtube.com/@name/videos", "channel", None, None)
 
     asyncio.run(store._run_job(job_id))
 
     job = store.get(job_id)
     assert job.status == "error"
-    assert job.error_message == "Canal não encontrado."
+    assert job.error_message == "Channel not found."
 
 
 def test_run_job_unexpected_exception_sets_error_status():
@@ -69,7 +69,7 @@ def test_run_job_unexpected_exception_sets_error_status():
         raise RuntimeError("boom")
 
     store = JobStore(extract_fn=failing_extract)
-    job_id = store.create_job("https://www.youtube.com/@nome/videos", "channel", None, None)
+    job_id = store.create_job("https://www.youtube.com/@name/videos", "channel", None, None)
 
     asyncio.run(store._run_job(job_id))
 

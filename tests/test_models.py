@@ -2,7 +2,7 @@ from app.models import ExtractRequest, JobStatusResponse, VideoItem
 
 
 def test_extract_request_defaults_dates_to_none():
-    req = ExtractRequest(channel="@nome")
+    req = ExtractRequest(channel="@name")
     assert req.start_date is None
     assert req.end_date is None
 

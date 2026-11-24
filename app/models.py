@@ -17,6 +17,11 @@ class ExtractResponse(BaseModel):
 JobStatus = Literal["pending", "running", "done", "error"]
 
 
+class SkippedVideo(BaseModel):
+    id: str
+    url: str
+
+
 class JobStatusResponse(BaseModel):
     status: JobStatus
     processed: int
@@ -24,6 +29,7 @@ class JobStatusResponse(BaseModel):
     error_message: Optional[str] = None
     output_dir: Optional[str] = None
     source_kind: Optional[str] = None
+    skipped: list[SkippedVideo] = []
 
 
 class VideoItem(BaseModel):

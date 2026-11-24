@@ -271,9 +271,8 @@ legend {
 button[type="submit"] {
     font: inherit;
     font-weight: 600;
-    align-self: flex-start;
     padding: 0.7rem 1.4rem;
-    border: none;
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: var(--accent);
     color: #ffffff;
@@ -293,6 +292,41 @@ button[type="submit"]:focus-visible {
 button[type="submit"]:disabled {
     opacity: 0.55;
     cursor: not-allowed;
+}
+
+.form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 0.6rem;
+}
+
+.form-actions button {
+    font: inherit;
+    font-weight: 600;
+    line-height: 1.2;
+    padding: 0.7rem 1.4rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.form-actions .secondary-button {
+    background: var(--surface);
+    border-color: var(--border-strong);
+    color: var(--fg-muted);
+}
+
+.form-actions .secondary-button:hover {
+    background: var(--blue-soft);
+    border-color: var(--blue);
+    color: var(--blue);
+}
+
+.form-actions .secondary-button:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
 }
 
 /* Error / warning banner */
@@ -379,6 +413,29 @@ progress::-moz-progress-bar {
     margin: 0 0 0.9rem;
     color: var(--fg-muted);
     font-size: 0.88rem;
+    overflow-wrap: anywhere;
+}
+
+.skipped-notice {
+    margin: 0 0 0.9rem;
+    padding: 0.7rem 0.9rem;
+    background: var(--blue-soft);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--blue);
+    border-radius: 6px;
+    font-size: 0.9rem;
+}
+
+.skipped-notice p {
+    margin: 0 0 0.4rem;
+}
+
+.skipped-notice ul {
+    margin: 0;
+    padding-left: 1.2rem;
+}
+
+.skipped-notice li {
     overflow-wrap: anywhere;
 }
 
@@ -517,8 +574,8 @@ tbody td:last-child a {
         padding: 0.9rem;
     }
 
-    button[type="submit"] {
-        align-self: stretch;
+    .form-actions button {
+        flex: 1 1 0;
     }
 
     .date-field {

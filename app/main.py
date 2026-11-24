@@ -49,7 +49,7 @@ def _validate_date_format(value: Optional[str]) -> None:
         datetime.strptime(value, "%Y-%m-%d")
     except ValueError as exc:
         raise HTTPException(
-            status_code=422, detail="Data inválida. Use o formato YYYY-MM-DD."
+            status_code=422, detail="Invalid date. Use the YYYY-MM-DD format."
         ) from exc
 
 
@@ -77,7 +77,7 @@ async def extract(request: ExtractRequest) -> ExtractResponse:
 async def status(job_id: str) -> JobStatusResponse:
     job = job_store.get(job_id)
     if job is None:
-        raise HTTPException(status_code=404, detail="Job não encontrado ou expirado.")
+        raise HTTPException(status_code=404, detail="Job not found or expired.")
     return JobStatusResponse(
         status=job.status,
         processed=job.processed,
@@ -85,6 +85,7 @@ async def status(job_id: str) -> JobStatusResponse:
         error_message=job.error_message,
         output_dir=job.output_dir,
         source_kind=job.kind,
+        skipped=job.skipped,
     )
 
 
@@ -92,10 +93,10 @@ async def status(job_id: str) -> JobStatusResponse:
 async def results(job_id: str) -> list[dict]:
     job = job_store.get(job_id)
     if job is None:
-        raise HTTPException(status_code=404, detail="Job não encontrado ou expirado.")
+        raise HTTPException(status_code=404, detail="Job not found or expired.")
     if job.status != "done":
         raise HTTPException(
-            status_code=409, detail=f"Job ainda não concluído (status: {job.status})."
+            status_code=409, detail=f"Job not finished yet (status: {job.status})."
         )
     return job.results
 
@@ -104,10 +105,10 @@ async def results(job_id: str) -> list[dict]:
 async def export(job_id: str, format: str = "json"):
     job = job_store.get(job_id)
     if job is None:
-        raise HTTPException(status_code=404, detail="Job não encontrado ou expirado.")
+        raise HTTPException(status_code=404, detail="Job not found or expired.")
     if job.status != "done":
         raise HTTPException(
-            status_code=409, detail=f"Job ainda não concluído (status: {job.status})."
+            status_code=409, detail=f"Job not finished yet (status: {job.status})."
         )
 
     if format == "csv":
@@ -123,4 +124,4 @@ async def export(job_id: str, format: str = "json"):
             headers={"Content-Disposition": f"attachment; filename=videos_{job_id}.json"},
         )
 
-    raise HTTPException(status_code=422, detail="Formato inválido. Use 'json' ou 'csv'.")
+    raise HTTPException(status_code=422, detail="Invalid format. Use 'json' or 'csv'.")

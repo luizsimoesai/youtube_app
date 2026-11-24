@@ -17,7 +17,7 @@ def fake_extract_success(url, kind, start_date, end_date, include_transcript, on
             {
                 "id": "abc123",
                 "title": "Video 1",
-                "description": "Descrição de teste",
+                "description": "Test description",
                 "upload_date": "20240115",
                 "url": "https://www.youtube.com/watch?v=abc123",
             }
@@ -32,7 +32,7 @@ def _wait_for_status(client, job_id, target_status, timeout=5.0):
         if response.json()["status"] == target_status:
             return response.json()
         time.sleep(0.1)
-    raise AssertionError(f"job {job_id} não chegou a '{target_status}' a tempo")
+    raise AssertionError(f"job {job_id} did not reach '{target_status}' in time")
 
 
 def test_extract_flow_end_to_end():
@@ -40,7 +40,7 @@ def test_extract_flow_end_to_end():
     with TestClient(app) as client:
         response = client.post(
             "/api/extract",
-            json={"channel": "@algumcanal", "start_date": None, "end_date": None},
+            json={"channel": "@somechannel", "start_date": None, "end_date": None},
         )
         assert response.status_code == 200
         job_id = response.json()["job_id"]
@@ -64,19 +64,19 @@ def test_extract_invalid_channel_returns_422():
 def test_extract_channel_not_found_surfaces_as_error_status():
     def failing_extract(url, kind, start_date, end_date, include_transcript, on_progress):
         raise ChannelNotFoundError(
-            "Canal não encontrado. Verifique o nome/handle e tente novamente."
+            "Channel not found. Check the name/handle and try again."
         )
 
     job_store._extract_fn = failing_extract
     with TestClient(app) as client:
         response = client.post(
             "/api/extract",
-            json={"channel": "@canalinexistente", "start_date": None, "end_date": None},
+            json={"channel": "@nonexistentchannel", "start_date": None, "end_date": None},
         )
         job_id = response.json()["job_id"]
 
         status = _wait_for_status(client, job_id, "error")
-        assert "não encontrado" in status["error_message"]
+        assert "not found" in status["error_message"]
 
 
 def test_status_unknown_job_returns_404():
@@ -94,7 +94,7 @@ def test_results_unknown_job_returns_404():
 def test_results_job_not_done_returns_409():
     job_store._jobs["pending-job"] = JobRecord(
         job_id="pending-job",
-        channel_url="https://www.youtube.com/@nome/videos",
+        channel_url="https://www.youtube.com/@name/videos",
         start_date=None,
         end_date=None,
         status="pending",
@@ -107,7 +107,7 @@ def test_results_job_not_done_returns_409():
 def test_export_json_and_csv():
     job_store._jobs["done-job"] = JobRecord(
         job_id="done-job",
-        channel_url="https://www.youtube.com/@nome/videos",
+        channel_url="https://www.youtube.com/@name/videos",
         start_date=None,
         end_date=None,
         status="done",
@@ -137,7 +137,7 @@ def test_export_csv_neutralizes_formula_injection_but_json_stays_raw():
     malicious_title = "=cmd|' /C calc'!A1"
     job_store._jobs["formula-job"] = JobRecord(
         job_id="formula-job",
-        channel_url="https://www.youtube.com/@nome/videos",
+        channel_url="https://www.youtube.com/@name/videos",
         start_date=None,
         end_date=None,
         status="done",
@@ -168,7 +168,7 @@ def test_extract_malformed_start_date_returns_422():
     with TestClient(app) as client:
         response = client.post(
             "/api/extract",
-            json={"channel": "@algumcanal", "start_date": "garbage", "end_date": None},
+            json={"channel": "@somechannel", "start_date": "garbage", "end_date": None},
         )
         assert response.status_code == 422
 
@@ -177,7 +177,7 @@ def test_extract_malformed_end_date_returns_422():
     with TestClient(app) as client:
         response = client.post(
             "/api/extract",
-            json={"channel": "@algumcanal", "start_date": None, "end_date": "31-12-2024"},
+            json={"channel": "@somechannel", "start_date": None, "end_date": "31-12-2024"},
         )
         assert response.status_code == 422
 
@@ -188,7 +188,7 @@ def test_extract_valid_dates_accepted():
         response = client.post(
             "/api/extract",
             json={
-                "channel": "@algumcanal",
+                "channel": "@somechannel",
                 "start_date": "2024-01-01",
                 "end_date": "2024-12-31",
             },
@@ -199,7 +199,7 @@ def test_extract_valid_dates_accepted():
 def test_export_invalid_format_returns_422():
     job_store._jobs["done-job-2"] = JobRecord(
         job_id="done-job-2",
-        channel_url="https://www.youtube.com/@nome/videos",
+        channel_url="https://www.youtube.com/@name/videos",
         start_date=None,
         end_date=None,
         status="done",
@@ -226,7 +226,7 @@ def test_jobs_are_serialized_single_worker():
     with TestClient(app) as client:
         response1 = client.post(
             "/api/extract",
-            json={"channel": "@canal1", "start_date": None, "end_date": None},
+            json={"channel": "@channel1", "start_date": None, "end_date": None},
         )
         job1_id = response1.json()["job_id"]
 
@@ -235,7 +235,7 @@ def test_jobs_are_serialized_single_worker():
         job_store._extract_fn = fast_extract
         response2 = client.post(
             "/api/extract",
-            json={"channel": "@canal2", "start_date": None, "end_date": None},
+            json={"channel": "@channel2", "start_date": None, "end_date": None},
         )
         job2_id = response2.json()["job_id"]
 
@@ -269,7 +269,7 @@ def _fake_with_transcript(url, kind, start_date, end_date, include_transcript, o
                 "description": "d",
                 "upload_date": "20240115",
                 "url": "https://www.youtube.com/watch?v=abc123",
-                "transcript": "texto",
+                "transcript": "text",
                 "transcript_language": "pt",
             }
         ],
@@ -312,7 +312,7 @@ def test_extract_with_transcript_writes_folder_and_exposes_output_dir(tmp_path, 
     assert status["output_dir"] is not None
     assert Path(status["output_dir"]).is_dir()
     assert str(tmp_path) in status["output_dir"]
-    assert results[0]["transcript"] == "texto"
+    assert results[0]["transcript"] == "text"
     assert results[0]["transcript_language"] == "pt"
 
 
@@ -321,7 +321,7 @@ def test_extract_without_transcript_creates_no_folder(tmp_path, monkeypatch):
     job_store._extract_fn = fake_extract_success
     with TestClient(app) as client:
         response = client.post(
-            "/api/extract", json={"channel": "https://www.youtube.com/@canal"}
+            "/api/extract", json={"channel": "https://www.youtube.com/@channel"}
         )
         status = _wait_for_status(client, response.json()["job_id"], "done")
     assert status["output_dir"] is None
@@ -339,7 +339,7 @@ def test_folder_write_failure_sets_error_but_keeps_results(tmp_path, monkeypatch
     with TestClient(app) as client:
         response = client.post(
             "/api/extract",
-            json={"channel": "https://www.youtube.com/@canal", "include_transcript": True},
+            json={"channel": "https://www.youtube.com/@channel", "include_transcript": True},
         )
         job_id = response.json()["job_id"]
         status = _wait_for_status(client, job_id, "done")
@@ -358,3 +358,33 @@ def test_extract_rejects_non_youtube_playlist_host_422():
             json={"channel": "https://evil.com/playlist?list=PLabc123"},
         )
     assert response.status_code == 422
+
+
+def test_status_exposes_skipped_videos(monkeypatch, tmp_path):
+    monkeypatch.setenv("OUTPUTS_DIR", str(tmp_path))
+    skipped = [{"id": "priv1", "url": "https://www.youtube.com/watch?v=priv1"}]
+
+    def fake_extract(url, kind, start_date, end_date, include_transcript, on_progress):
+        on_progress(2, 2)
+        return ExtractionResult("Lista", [], skipped=skipped)
+
+    job_store._extract_fn = fake_extract
+    with TestClient(app) as client:
+        job_id = client.post(
+            "/api/extract",
+            json={"channel": "https://www.youtube.com/playlist?list=PL1", "include_transcript": True},
+        ).json()["job_id"]
+        data = _wait_for_status(client, job_id, "done")
+
+    assert data["skipped"] == skipped
+    index = (next(tmp_path.iterdir()) / "index.md").read_text(encoding="utf-8")
+    assert "https://www.youtube.com/watch?v=priv1" in index
+
+
+def test_status_skipped_defaults_to_empty_list():
+    job_store._extract_fn = fake_extract_success
+    with TestClient(app) as client:
+        job_id = client.post("/api/extract", json={"channel": "@channel"}).json()["job_id"]
+        data = _wait_for_status(client, job_id, "done")
+
+    assert data["skipped"] == []
