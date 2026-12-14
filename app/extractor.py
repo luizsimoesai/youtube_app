@@ -8,6 +8,16 @@ from urllib.parse import parse_qs, urlparse
 
 import yt_dlp
 
+# Base yt-dlp options shared by every extraction call.
+# YouTube requires a JavaScript runtime to solve its challenges; yt-dlp only
+# enables deno by default, so we explicitly enable Node.js.
+BASE_YDL_OPTS = {
+    "quiet": True,
+    "skip_download": True,
+    "ignoreerrors": True,
+    "js_runtimes": {"node": {}},
+}
+
 YOUTUBE_TAB_SUFFIXES = (
     "/videos",
     "/streams",
@@ -117,15 +127,10 @@ def list_source_videos(url: str, kind: str) -> tuple[str, list[str]]:
     if kind == "video":
         video_id = _extract_video_id(url)
         watch_url = f"https://www.youtube.com/watch?v={video_id}"
-        ydl_opts = {"quiet": True, "skip_download": True, "ignoreerrors": True}
+        ydl_opts = dict(BASE_YDL_OPTS)
     else:
         watch_url = url
-        ydl_opts = {
-            "extract_flat": "in_playlist",
-            "quiet": True,
-            "skip_download": True,
-            "ignoreerrors": True,
-        }
+        ydl_opts = {**BASE_YDL_OPTS, "extract_flat": "in_playlist"}
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(watch_url, download=False)
@@ -240,11 +245,7 @@ def _get_video_details_once(
     keep: Optional[Callable[[str], bool]] = None,
 ) -> Optional[dict]:
     url = f"https://www.youtube.com/watch?v={video_id}"
-    ydl_opts = {
-        "quiet": True,
-        "skip_download": True,
-        "ignoreerrors": True,
-    }
+    ydl_opts = dict(BASE_YDL_OPTS)
     if include_transcript:
         ydl_opts["writesubtitles"] = True
         ydl_opts["writeautomaticsub"] = True
