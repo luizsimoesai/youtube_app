@@ -5,13 +5,27 @@ optionally, transcripts from YouTube videos. The input can be a channel, a
 playlist or a single video, and extraction uses `yt-dlp` (it does not depend on
 the official YouTube Data API, so there is no API key and no cost).
 
+It runs locally: a FastAPI backend processes the extraction in the background
+and a plain HTML/CSS/JS page shows the progress and the results, which can be
+exported as JSON or CSV.
+
 ## Requirements
 
 - Python 3.12+
+- [Node.js](https://nodejs.org/) 22+ available on your `PATH` (`yt-dlp` uses it
+  to solve YouTube's JavaScript challenges)
+- [uv](https://docs.astral.sh/uv/) (recommended) or pip
 
 ## Installation
 
-With `uv` (recommended, already used in this project):
+Clone the repository:
+
+```bash
+git clone https://github.com/luizsimoesai/youtube_app.git
+cd youtube_app
+```
+
+Then, with `uv` (recommended):
 
 ```bash
 uv sync
@@ -28,8 +42,11 @@ pip install -r requirements.txt
 ## Running
 
 ```bash
-uvicorn app.main:app --reload
+uv run uvicorn app.main:app --reload
 ```
+
+If you installed with pip, activate the virtual environment and run
+`uvicorn app.main:app --reload`.
 
 Open http://127.0.0.1:8000 in your browser.
 
@@ -85,6 +102,41 @@ outputs/<source>_<YYYY-MM-DD>/
 - If writing the folder fails, the job still finishes, with the results
   available and a warning on screen (the folder is not created).
 - The folder is written only to the disk of the machine where the app runs.
+
+## API
+
+The web page uses a small HTTP API that can also be called directly
+(interactive docs at http://127.0.0.1:8000/docs):
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `POST` | `/api/extract` | Queues an extraction and returns a `job_id` |
+| `GET` | `/api/status/{job_id}` | Status, progress and skipped videos |
+| `GET` | `/api/results/{job_id}` | Extracted videos, once the job is done |
+| `GET` | `/api/export/{job_id}?format=json\|csv` | Downloads the results |
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/extract \
+  -H "Content-Type: application/json" \
+  -d '{"channel": "@channelname", "start_date": "2026-01-01", "end_date": "2026-01-31", "include_transcript": true}'
+```
+
+Only `channel` is required; it accepts the same inputs as the web page.
+
+## Project structure
+
+```
+app/
+├── main.py        # FastAPI app and API endpoints
+├── jobs.py        # background job queue
+├── extractor.py   # yt-dlp extraction and transcripts
+├── exports.py     # CSV export
+├── output.py      # output folder writer
+├── models.py      # API schemas
+└── static/        # web page
+tests/             # test suite
+docs/              # design specs and implementation plans
+```
 
 ## Running the tests
 

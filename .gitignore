@@ -12,3 +12,6 @@ wheels/
 # Generated output and agent scratch
 outputs/
 .superpowers/
+
+# macOS
+.DS_Store
