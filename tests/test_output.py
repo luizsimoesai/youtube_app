@@ -35,19 +35,19 @@ def test_slugify_truncates():
 
 
 def test_write_output_folder_creates_expected_files(tmp_path):
-    vids = [video("a1", "Primeiro"), video("b2", "Segundo", transcript_status="unavailable", transcript="")]
+    vids = [video("a1", "First"), video("b2", "Second", transcript_status="unavailable", transcript="")]
     folder = write_output_folder(tmp_path, "My Channel", vids, TODAY)
     assert folder.name == "my-channel_2026-11-19"
     names = sorted(p.name for p in folder.iterdir())
     assert "index.md" in names and "videos.json" in names and "videos.csv" in names
     md = [n for n in names if n.endswith(".md") and n != "index.md"]
-    assert sorted(md) == ["2026-01-02_primeiro_a1.md", "2026-01-02_segundo_b2.md"]
+    assert sorted(md) == ["2026-01-02_first_a1.md", "2026-01-02_second_b2.md"]
     index = (folder / "index.md").read_text(encoding="utf-8")
     for n in md:
         assert n in index
     assert json.loads((folder / "videos.json").read_text(encoding="utf-8"))[0]["id"] == "a1"
-    assert "no transcript available" in (folder / "2026-01-02_segundo_b2.md").read_text(encoding="utf-8")
-    assert "transcript text" in (folder / "2026-01-02_primeiro_a1.md").read_text(encoding="utf-8")
+    assert "no transcript available" in (folder / "2026-01-02_second_b2.md").read_text(encoding="utf-8")
+    assert "transcript text" in (folder / "2026-01-02_first_a1.md").read_text(encoding="utf-8")
 
 
 def test_write_output_folder_collision_adds_suffix(tmp_path):

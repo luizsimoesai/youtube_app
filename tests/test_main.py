@@ -12,7 +12,7 @@ from app.main import app
 def fake_extract_success(url, kind, start_date, end_date, include_transcript, on_progress):
     on_progress(1, 1)
     return ExtractionResult(
-        "Canal",
+        "Channel",
         [
             {
                 "id": "abc123",
@@ -230,7 +230,7 @@ def test_jobs_are_serialized_single_worker():
         )
         job1_id = response1.json()["job_id"]
 
-        assert started_event.wait(timeout=5.0), "job 1 nunca iniciou a tempo"
+        assert started_event.wait(timeout=5.0), "job 1 never started in time"
 
         job_store._extract_fn = fast_extract
         response2 = client.post(
@@ -261,7 +261,7 @@ def test_index_page_served():
 def _fake_with_transcript(url, kind, start_date, end_date, include_transcript, on_progress):
     on_progress(1, 1)
     return ExtractionResult(
-        "Minha Playlist",
+        "My Playlist",
         [
             {
                 "id": "abc123",
@@ -332,7 +332,7 @@ def test_folder_write_failure_sets_error_but_keeps_results(tmp_path, monkeypatch
     monkeypatch.setenv("OUTPUTS_DIR", str(tmp_path))
 
     def boom(*args, **kwargs):
-        raise OSError("disco cheio")
+        raise OSError("disk full")
 
     monkeypatch.setattr("app.jobs.write_output_folder", boom)
     job_store._extract_fn = _fake_with_transcript
@@ -346,7 +346,7 @@ def test_folder_write_failure_sets_error_but_keeps_results(tmp_path, monkeypatch
         results = client.get(f"/api/results/{job_id}")
     assert status["output_dir"] is None
     assert status["error_message"]
-    assert "disco cheio" in status["error_message"]
+    assert "disk full" in status["error_message"]
     assert results.status_code == 200
     assert len(results.json()) == 1
 
@@ -366,7 +366,7 @@ def test_status_exposes_skipped_videos(monkeypatch, tmp_path):
 
     def fake_extract(url, kind, start_date, end_date, include_transcript, on_progress):
         on_progress(2, 2)
-        return ExtractionResult("Lista", [], skipped=skipped)
+        return ExtractionResult("List", [], skipped=skipped)
 
     job_store._extract_fn = fake_extract
     with TestClient(app) as client:

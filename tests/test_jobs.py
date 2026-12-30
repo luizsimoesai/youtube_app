@@ -24,7 +24,7 @@ def test_run_job_success_updates_status_and_results():
     def fake_extract(url, kind, start_date, end_date, include_transcript, on_progress):
         on_progress(1, 1)
         return ExtractionResult(
-            "Fonte",
+            "Source",
             [
                 {
                     "id": "v1",
@@ -46,7 +46,7 @@ def test_run_job_success_updates_status_and_results():
     assert job.processed == 1
     assert job.total == 1
     assert job.results[0]["title"] == "T"
-    assert job.source_title == "Fonte"
+    assert job.source_title == "Source"
     assert job.finished_at is not None
 
 

@@ -194,7 +194,7 @@ def _detail(video_id, upload_date="20240101"):
 def test_extract_channel_filters_by_range_and_stops_at_first_older_video(
     mock_list, mock_get_details
 ):
-    mock_list.return_value = ("Canal", ["new", "mid", "old", "ancient"])
+    mock_list.return_value = ("Channel", ["new", "mid", "old", "ancient"])
     details_by_id = {
         "new": _detail("new", "20240301"),
         "mid": _detail("mid", "20240201"),
@@ -224,7 +224,7 @@ def test_extract_channel_filters_by_range_and_stops_at_first_older_video(
 def test_extract_channel_no_date_bounds_returns_everything_with_details(
     mock_list, mock_get_details
 ):
-    mock_list.return_value = ("Canal", ["a", "b"])
+    mock_list.return_value = ("Channel", ["a", "b"])
     mock_get_details.side_effect = lambda video_id, **kw: _detail(video_id)
 
     result = extract_source(CHANNEL, "channel", None, None, False)
@@ -236,7 +236,7 @@ def test_extract_channel_no_date_bounds_returns_everything_with_details(
 def test_extract_channel_skips_videos_where_details_are_none(
     mock_list, mock_get_details
 ):
-    mock_list.return_value = ("Canal", ["a", "b"])
+    mock_list.return_value = ("Channel", ["a", "b"])
     mock_get_details.side_effect = [None, _detail("b")]
 
     result = extract_source(CHANNEL, "channel", None, None, False)
@@ -248,7 +248,7 @@ def test_extract_channel_skips_videos_where_details_are_none(
 def test_extract_source_playlist_does_not_break_on_older_video(
     mock_list, mock_get_details
 ):
-    mock_list.return_value = ("Lista", ["a", "b", "c"])
+    mock_list.return_value = ("List", ["a", "b", "c"])
     details_by_id = {
         "a": _detail("a", "20240301"),
         "b": _detail("b", "20230101"),
@@ -286,7 +286,7 @@ def test_extract_source_video_ignores_date_range(mock_list, mock_get_details):
 @patch("app.extractor.get_video_details")
 @patch("app.extractor.list_source_videos")
 def test_extract_source_passes_include_transcript_through(mock_list, mock_get_details):
-    mock_list.return_value = ("Canal", ["a"])
+    mock_list.return_value = ("Channel", ["a"])
     mock_get_details.return_value = _detail("a")
 
     extract_source(CHANNEL, "channel", None, None, True)
@@ -343,11 +343,11 @@ from app.extractor import list_source_videos
 @patch("app.extractor.yt_dlp.YoutubeDL")
 def test_list_source_videos_playlist_returns_title_and_ids(mock_ydl_class):
     mock_ydl_class.return_value = _make_fake_ydl(
-        {"title": "Minha Lista", "entries": [{"id": "a"}, {"id": "b"}]}
+        {"title": "My List", "entries": [{"id": "a"}, {"id": "b"}]}
     )
     assert list_source_videos(
         "https://www.youtube.com/playlist?list=PL1", "playlist"
-    ) == ("Minha Lista", ["a", "b"])
+    ) == ("My List", ["a", "b"])
 
 
 @patch("app.extractor.yt_dlp.YoutubeDL")
@@ -363,7 +363,7 @@ def test_list_source_videos_playlist_skips_none_entries(mock_ydl_class):
 def test_list_source_videos_channel_uses_uploader_as_title(mock_ydl_class):
     url = "https://www.youtube.com/@name/videos"
     mock_ydl_class.return_value = _make_fake_ydl(
-        {"uploader": "Up", "title": "Nome - Videos", "entries": [{"id": "a"}]}
+        {"uploader": "Up", "title": "Name - Videos", "entries": [{"id": "a"}]}
     )
     assert list_source_videos(url, "channel") == ("Up", ["a"])
 
@@ -388,9 +388,9 @@ def test_list_source_videos_channel_uses_uploader_as_title(mock_ydl_class):
 )
 @patch("app.extractor.yt_dlp.YoutubeDL")
 def test_list_source_videos_video_kind_returns_single_id(mock_ydl_class, url):
-    fake = _make_fake_ydl({"id": "abc123", "title": "Meu Video"})
+    fake = _make_fake_ydl({"id": "abc123", "title": "My Video"})
     mock_ydl_class.return_value = fake
-    assert list_source_videos(url, "video") == ("Meu Video", ["abc123"])
+    assert list_source_videos(url, "video") == ("My Video", ["abc123"])
     called_url = fake.extract_info.call_args[0][0]
     assert called_url == "https://www.youtube.com/watch?v=abc123"
     assert "extract_flat" not in mock_ydl_class.call_args[0][0]
@@ -533,7 +533,7 @@ def test_json3_to_text_separates_events_without_whitespace():
 def test_extract_source_playlist_skips_subtitle_fetch_for_out_of_range(
     mock_ydl_class, mock_list
 ):
-    mock_list.return_value = ("Lista", ["old", "new"])
+    mock_list.return_value = ("List", ["old", "new"])
     infos = {
         "old": {"title": "O", "upload_date": "20230101", "language": "en",
                 "subtitles": {"en": _track("u")}},
@@ -621,7 +621,7 @@ def test_pick_subtitle_track_regional_original_language_matches_base_code():
 @patch("app.extractor.get_video_details")
 @patch("app.extractor.list_source_videos")
 def test_extract_source_reports_skipped_videos_with_links(mock_list, mock_get_details):
-    mock_list.return_value = ("Lista", ["priv", "ok", "priv2"])
+    mock_list.return_value = ("List", ["priv", "ok", "priv2"])
     mock_get_details.side_effect = lambda video_id, **kw: (
         _detail(video_id) if video_id == "ok" else None
     )
@@ -640,7 +640,7 @@ def test_extract_source_reports_skipped_videos_with_links(mock_list, mock_get_de
 def test_extract_source_out_of_range_videos_are_not_reported_as_skipped(
     mock_list, mock_get_details
 ):
-    mock_list.return_value = ("Lista", ["old", "new"])
+    mock_list.return_value = ("List", ["old", "new"])
     details = {"old": _detail("old", "20200101"), "new": _detail("new", "20240601")}
     mock_get_details.side_effect = lambda video_id, **kw: details[video_id]
 

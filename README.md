@@ -135,7 +135,6 @@ app/
 ├── models.py      # API schemas
 └── static/        # web page
 tests/             # test suite
-docs/              # design specs and implementation plans
 ```
 
 ## Running the tests
@@ -163,3 +162,9 @@ uv run pytest
   rate limiting.
 - It does not download videos or audio: only metadata (title, description, date,
   URL) and, if checked, the transcript.
+
+## License
+
+Released under the [MIT License](LICENSE): you are free to use, copy, modify and
+distribute this project, including commercially, as long as the copyright and
+license notice are kept.

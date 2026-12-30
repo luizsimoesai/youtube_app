@@ -3,6 +3,8 @@ name = "youtube-app"
 version = "0.1.0"
 description = "Web app to extract video metadata from YouTube channels via yt-dlp"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
